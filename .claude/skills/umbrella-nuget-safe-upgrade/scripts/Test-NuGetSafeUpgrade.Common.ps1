@@ -21,6 +21,69 @@ $testRoot = Join-Path -Path ([System.IO.Path]::GetTempPath()) -ChildPath ('umbre
 [System.IO.Directory]::CreateDirectory($testRoot) | Out-Null
 
 try {
+    $solutionTestRoot = Join-Path $testRoot 'solution-discovery'
+    $nestedSolutionDirectory = Join-Path $solutionTestRoot 'src'
+    [System.IO.Directory]::CreateDirectory($nestedSolutionDirectory) | Out-Null
+    $slnx = Join-Path $solutionTestRoot 'Example.slnx'
+    [System.IO.File]::WriteAllText($slnx, '<Solution />')
+    Assert-NuGetUpgradeTest -Condition ((Resolve-NuGetUpgradeRepoRoot -StartPath $nestedSolutionDirectory) -eq $solutionTestRoot) -Message 'An SLNX-only repository was not discovered from a subdirectory.'
+    Assert-NuGetUpgradeTest -Condition ((Get-NuGetUpgradeSolutionPath -RepoRoot $solutionTestRoot) -eq $slnx) -Message 'The SLNX was not selected automatically.'
+    $sln = Join-Path $solutionTestRoot 'Example.sln'
+    [System.IO.File]::WriteAllText($sln, '')
+    Assert-NuGetUpgradeTest -Condition ((Get-NuGetUpgradeSolutionPath -RepoRoot $solutionTestRoot) -eq $sln) -Message 'Discovery no longer prefers the existing SLN.'
+    Assert-NuGetUpgradeTest -Condition ((Get-NuGetUpgradeSolutionPath -RepoRoot $solutionTestRoot -SolutionPath 'Example.slnx') -eq $slnx) -Message 'An explicit SLNX path was not respected.'
+
+    # Exercise the configured source selection and NuGet's structured search response offline.
+    & {
+        $feedTestRoot = Join-Path $testRoot 'package-sources'
+        [System.IO.Directory]::CreateDirectory($feedTestRoot) | Out-Null
+        $baseConfigPath = Join-Path $feedTestRoot 'base.config'
+        $repoConfigPath = Join-Path $feedTestRoot 'NuGet.Config'
+        [System.IO.File]::WriteAllText($baseConfigPath, '<configuration><packageSourceMapping><packageSource key="Public"><package pattern="*" /></packageSource><packageSource key="Shared"><package pattern="Example.*" /></packageSource></packageSourceMapping></configuration>')
+        [System.IO.File]::WriteAllText($repoConfigPath, @'
+<configuration>
+  <disabledPackageSources><add key="Disabled Mirror" value="true" /></disabledPackageSources>
+  <packageSourceMapping>
+    <packageSource key="Private"><package pattern="Example.Private.*" /></packageSource>
+    <packageSource key="Exact"><package pattern="Example.Private.Exact" /></packageSource>
+    <packageSource key="Disabled Mirror"><package pattern="Example.Private.*" /></packageSource>
+  </packageSourceMapping>
+</configuration>
+'@)
+
+        function dotnet {
+            $global:LASTEXITCODE = 0
+            Assert-NuGetUpgradeTest -Condition ((Get-Location).Path -eq $feedTestRoot) -Message 'NuGet did not run from the target repository.'
+            if ($args[0] -eq 'nuget') {
+                return @($repoConfigPath, $baseConfigPath)
+            }
+            Assert-NuGetUpgradeTest -Condition ($args[0] -eq 'package' -and $args[1] -eq 'search' -and $args -contains '--exact-match' -and $args -contains '--prerelease') -Message 'Version lookup did not request an exact NuGet search with prerelease metadata.'
+            Assert-NuGetUpgradeTest -Condition (($args[-2..-1] -join ',') -eq '--source,Private') -Message 'The private package query reached an unrelated or disabled source.'
+            if ($args[2] -eq 'Example.Private.Missing') {
+                return '{"version":2,"problems":[],"searchResult":[{"sourceName":"Private","packages":[]}]}'
+            }
+            if ($args[2] -eq 'Example.Private.Failed') {
+                return '{"version":2,"problems":[],"searchResult":[{"sourceName":"Private","problems":[{"level":"Error","text":"401 Unauthorized"}]}]}'
+            }
+            return '{"version":2,"problems":[],"searchResult":[{"sourceName":"Private","packages":[{"id":"Example.Private.Package","version":"2.0.0"},{"id":"Example.Private.Package","version":"3.0.0-preview.1"}]}]}'
+        }
+
+        $versions = @(Get-NuGetUpgradeAvailableVersions -PackageId 'Example.Private.Package' -RepoRoot $feedTestRoot)
+        Assert-NuGetUpgradeTest -Condition (($versions -join ',') -eq '2.0.0,3.0.0-preview.1') -Message 'The search did not return the private package versions.'
+        $sourceMapping = Get-NuGetUpgradeSourceMapping -RepoRoot $feedTestRoot
+        Assert-NuGetUpgradeTest -Condition ((Get-NuGetUpgradeMappedSources -PackageId 'Example.Private.Exact' -Mapping $sourceMapping) -eq 'Exact') -Message 'An exact mapping did not beat a prefix mapping.'
+        Assert-NuGetUpgradeTest -Condition ((Get-NuGetUpgradeMappedSources -PackageId 'Public.Package' -Mapping $sourceMapping) -eq 'Public') -Message 'The inherited wildcard mapping was not used.'
+        Assert-NuGetUpgradeTest -Condition (@(Get-NuGetUpgradeAvailableVersions -PackageId 'Example.Private.Missing' -RepoRoot $feedTestRoot).Count -eq 0) -Message 'A successful empty search returned package versions.'
+        $failure = ''
+        try {
+            $null = Get-NuGetUpgradeAvailableVersions -PackageId 'Example.Private.Failed' -RepoRoot $feedTestRoot
+        }
+        catch {
+            $failure = $_.Exception.Message
+        }
+        Assert-NuGetUpgradeTest -Condition ($failure -like "*'Private'*401 Unauthorized*") -Message 'A private feed error with a zero exit code was incorrectly treated as an empty result.'
+    }
+
     if ($env:OS -eq 'Windows_NT') {
         Add-Type -TypeDefinition @'
 using System.IO;
@@ -111,7 +174,7 @@ public static class NuGetUpgradeLockFixture {
     [System.IO.Directory]::CreateDirectory($workflowTestRoot) | Out-Null
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Invoke-NuGetSafeUpgrade.ps1') -Destination $workflowTestRoot
     $workflowStubs = @'
-function Get-NuGetUpgradeAvailableVersions { param([string]$PackageId) return @('2.0.0') }
+function Get-NuGetUpgradeAvailableVersions { param([string]$PackageId, [string]$RepoRoot) return @('2.0.0') }
 function Invoke-NuGetUpgradeRestore {
     param([string]$Path)
     if (Test-Path -LiteralPath (Join-Path (Split-Path $Path -Parent) 'fail-restore')) {
@@ -260,10 +323,10 @@ function Get-NuGetUpgradeResolvedPackages {
 
     $inheritedTestRoot = Join-Path -Path $testRoot -ChildPath 'inherited-test-property'
     [System.IO.Directory]::CreateDirectory($inheritedTestRoot) | Out-Null
-    [System.IO.File]::WriteAllText((Join-Path $inheritedTestRoot 'Directory.Build.props'), '<Project><PropertyGroup><IsTestProject>true</IsTestProject></PropertyGroup></Project>', [System.Text.UTF8Encoding]::new($false))
+    [System.IO.File]::WriteAllText((Join-Path $inheritedTestRoot 'Directory.Build.props'), '<Project><PropertyGroup><IsTestProject>true</IsTestProject><TargetFramework>net8.0</TargetFramework></PropertyGroup></Project>', [System.Text.UTF8Encoding]::new($false))
     [System.IO.File]::WriteAllText((Join-Path $inheritedTestRoot 'Directory.Packages.props'), '<Project><PropertyGroup><ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally></PropertyGroup><ItemGroup><PackageVersion Include="Example.Package" Version="1.0.0" /></ItemGroup><ItemGroup Condition="''$(IsTestProject)'' == ''true''"><PackageReference Include="Example.Package" /></ItemGroup></Project>', [System.Text.UTF8Encoding]::new($false))
     $inheritedProjectPath = Join-Path $inheritedTestRoot 'Inherited.Tests.csproj'
-    [System.IO.File]::WriteAllText($inheritedProjectPath, '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net8.0</TargetFramework></PropertyGroup></Project>', [System.Text.UTF8Encoding]::new($false))
+    [System.IO.File]::WriteAllText($inheritedProjectPath, '<Project Sdk="Microsoft.NET.Sdk" />', [System.Text.UTF8Encoding]::new($false))
     $inheritedInventory = Get-NuGetUpgradeInventory -RepoRoot $inheritedTestRoot
     $inheritedReferences = @($inheritedInventory.ProjectReferences | Where-Object PackageId -eq 'Example.Package')
     Assert-NuGetUpgradeTest -Condition ($inheritedReferences.Count -eq 1) -Message 'An imported IsTestProject value caused the central reference to be omitted.'
@@ -271,8 +334,7 @@ function Get-NuGetUpgradeResolvedPackages {
     Assert-NuGetUpgradeTest -Condition ($inheritedDefinition.ValidationReferences.Count -eq 1) -Message 'The inherited test consumer was not scheduled for graph validation.'
     Assert-NuGetUpgradeTest -Condition (($inheritedDefinition.ValidationReferences[0].TargetFrameworks -join ',') -eq 'net8.0') -Message 'The inherited test consumer selected the wrong framework.'
 
-    # Prove that MSBuild really imports the property/reference in this fixture; it
-    # deliberately has no IsTestProject or Microsoft.NET.Test.Sdk in the .csproj.
+    # The project inherits its target framework and test property from Directory.Build.props.
     $inheritedMsBuildOutput = & dotnet msbuild $inheritedProjectPath -getProperty:IsTestProject -getItem:PackageReference -nologo 2>&1
     Assert-NuGetUpgradeTest -Condition ($LASTEXITCODE -eq 0) -Message ('Inherited-property MSBuild evaluation failed: ' + ($inheritedMsBuildOutput -join [Environment]::NewLine))
     $inheritedEvaluation = ($inheritedMsBuildOutput -join [Environment]::NewLine) | ConvertFrom-Json

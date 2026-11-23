@@ -1,20 +1,33 @@
 Set-StrictMode -Version Latest
 $script:NuGetUpgradeAvailableVersionsCache = @{}
+$script:NuGetUpgradeSourceMappingCache = @{}
+
+function Find-NuGetUpgradeSolution {
+    param([string]$Directory)
+
+    foreach ($extension in '.sln', '.slnx') {
+        $solution = Get-ChildItem -LiteralPath $Directory -Filter "*$extension" -File -ErrorAction SilentlyContinue |
+            Where-Object Extension -eq $extension |
+            Select-Object -First 1
+        if ($null -ne $solution) {
+            return $solution
+        }
+    }
+}
 
 function Resolve-NuGetUpgradeRepoRoot {
     param(
         [string]$StartPath = (Get-Location).Path
     )
 
-    $current = (Resolve-Path -Path $StartPath).Path
+    $current = (Resolve-Path -LiteralPath $StartPath).Path
 
     while ($true) {
         if (Test-Path -Path (Join-Path -Path $current -ChildPath ".git")) {
             return $current
         }
 
-        $solution = Get-ChildItem -Path $current -Filter *.sln -File -ErrorAction SilentlyContinue | Select-Object -First 1
-        if ($null -ne $solution) {
+        if ($null -ne (Find-NuGetUpgradeSolution -Directory $current)) {
             return $current
         }
 
@@ -54,14 +67,14 @@ function Get-NuGetUpgradeSolutionPath {
             Join-Path -Path $RepoRoot -ChildPath $SolutionPath
         }
 
-        if (-not (Test-Path -Path $candidate -PathType Leaf)) {
+        if (-not (Test-Path -LiteralPath $candidate -PathType Leaf)) {
             throw "Solution '$candidate' does not exist."
         }
 
-        return (Resolve-Path -Path $candidate).Path
+        return (Resolve-Path -LiteralPath $candidate).Path
     }
 
-    $solution = Get-ChildItem -Path $RepoRoot -Filter *.sln -File -ErrorAction SilentlyContinue | Select-Object -First 1
+    $solution = Find-NuGetUpgradeSolution -Directory $RepoRoot
     if ($null -eq $solution) {
         throw "No solution file was found under '$RepoRoot'."
     }
@@ -223,26 +236,31 @@ function Test-NuGetUpgradePackageExcluded {
 
 function Get-NuGetUpgradeProjectTargetFrameworks {
     param(
-        [xml]$ProjectXml
+        [string]$ProjectPath
     )
 
-    $values = New-Object System.Collections.Generic.List[string]
-    $nodes = $ProjectXml.SelectNodes("//*[local-name()='TargetFramework' or local-name()='TargetFrameworks']")
-
-    foreach ($node in $nodes) {
-        if ([string]::IsNullOrWhiteSpace($node.InnerText)) {
-            continue
-        }
-
-        foreach ($framework in ($node.InnerText -split ';')) {
-            $trimmed = $framework.Trim()
-            if (-not [string]::IsNullOrWhiteSpace($trimmed) -and -not $values.Contains($trimmed)) {
-                $values.Add($trimmed)
-            }
+    Push-Location -LiteralPath (Split-Path -Path $ProjectPath -Parent)
+    try {
+        $output = & dotnet msbuild $ProjectPath -nologo '-getProperty:TargetFramework,TargetFrameworks' 2>&1
+        if ($LASTEXITCODE -ne 0) {
+            throw "Failed to evaluate target frameworks for '$ProjectPath': $($output -join [Environment]::NewLine)"
         }
     }
+    finally {
+        Pop-Location
+    }
 
-    return $values.ToArray()
+    try {
+        $evaluation = (($output | Where-Object { $_ -is [string] }) -join [Environment]::NewLine) | ConvertFrom-Json -ErrorAction Stop
+        $frameworks = $evaluation.Properties.TargetFrameworks
+        if ([string]::IsNullOrWhiteSpace($frameworks)) {
+            $frameworks = $evaluation.Properties.TargetFramework
+        }
+    }
+    catch {
+        throw "MSBuild did not return target framework properties for '$ProjectPath': $($_.Exception.Message)"
+    }
+    return ($frameworks -split ';') | ForEach-Object { $_.Trim() } | Where-Object { $_ } | Select-Object -Unique
 }
 
 function Get-NuGetUpgradeApplicableFrameworks {
@@ -352,7 +370,7 @@ function Get-NuGetUpgradeProjectReferences {
 
     foreach ($project in $projects) {
         [xml]$xml = Get-Content -Path $project.FullName -Raw -ErrorAction Stop
-        $projectTargetFrameworks = Get-NuGetUpgradeProjectTargetFrameworks -ProjectXml $xml
+        $projectTargetFrameworks = @(Get-NuGetUpgradeProjectTargetFrameworks -ProjectPath $project.FullName)
         $packageNodes = $xml.SelectNodes("//*[local-name()='PackageReference']")
         $projectProperties = @{}
         $testProjectNodes = @($xml.SelectNodes("//*[local-name()='IsTestProject']"))
@@ -620,26 +638,144 @@ function Compare-NuGetUpgradeVersionInfo {
     return 0
 }
 
-function Get-NuGetUpgradeAvailableVersions {
+function Get-NuGetUpgradeSourceMapping {
+    param([string]$RepoRoot)
+
+    if ($script:NuGetUpgradeSourceMappingCache.ContainsKey($RepoRoot)) {
+        return $script:NuGetUpgradeSourceMappingCache[$RepoRoot]
+    }
+
+    $configPaths = @(& dotnet nuget config paths --working-directory $RepoRoot --force-english-output 2>&1)
+    if ($LASTEXITCODE -ne 0) {
+        throw "Failed to find NuGet configuration for '$RepoRoot' (exit code $LASTEXITCODE)."
+    }
+
+    # NuGet lists the closest configuration first. Apply the most specific settings last.
+    [array]::Reverse($configPaths)
+    $patterns = @{}
+    $disabledSources = @{}
+    foreach ($configPath in $configPaths) {
+        $config = [System.Xml.XmlDocument]::new()
+        $config.XmlResolver = $null
+        $config.Load($configPath)
+        foreach ($entry in $config.SelectNodes('/configuration/packageSourceMapping/*')) {
+            switch ($entry.LocalName) {
+                'clear' { $patterns.Clear() }
+                'packageSource' {
+                    $patterns[$entry.GetAttribute('key')] = @(
+                        $entry.SelectNodes('package') | ForEach-Object { $_.GetAttribute('pattern') }
+                    )
+                }
+            }
+        }
+        foreach ($entry in $config.SelectNodes('/configuration/disabledPackageSources/*')) {
+            switch ($entry.LocalName) {
+                'clear' { $disabledSources.Clear() }
+                'add' { $disabledSources[$entry.GetAttribute('key')] = $entry.GetAttribute('value') -eq 'true' }
+            }
+        }
+    }
+
+    $mapping = [pscustomobject]@{ Patterns = $patterns; DisabledSources = $disabledSources }
+    $script:NuGetUpgradeSourceMappingCache[$RepoRoot] = $mapping
+    return $mapping
+}
+
+function Get-NuGetUpgradeMappedSources {
     param(
-        [string]$PackageId
+        [string]$PackageId,
+        [pscustomobject]$Mapping
     )
 
-    $lowerId = $PackageId.ToLowerInvariant()
-    if ($script:NuGetUpgradeAvailableVersionsCache.ContainsKey($lowerId)) {
-        return @($script:NuGetUpgradeAvailableVersionsCache[$lowerId])
+    if ($Mapping.Patterns.Count -eq 0) {
+        return
     }
 
-    $url = "https://api.nuget.org/v3-flatcontainer/$lowerId/index.json"
+    $bestMatch = -1
+    $sources = @(
+        foreach ($source in $Mapping.Patterns.GetEnumerator()) {
+            foreach ($pattern in $source.Value) {
+                $match = if ($pattern -eq $PackageId) {
+                    [int]::MaxValue
+                }
+                elseif ($pattern.EndsWith('*') -and $PackageId.StartsWith($pattern.Substring(0, $pattern.Length - 1), [StringComparison]::OrdinalIgnoreCase)) {
+                    $pattern.Length
+                }
+                else {
+                    continue
+                }
+
+                $bestMatch = [Math]::Max($bestMatch, $match)
+                [pscustomobject]@{ Name = $source.Key; Match = $match }
+            }
+        }
+    )
+    $enabledMatches = @(
+        $sources | Where-Object { $_.Match -eq $bestMatch -and -not $Mapping.DisabledSources[$_.Name] } |
+            Select-Object -ExpandProperty Name -Unique
+    )
+    if ($enabledMatches.Count -eq 0) {
+        throw "No enabled NuGet source mapping matches '$PackageId'."
+    }
+    return $enabledMatches
+}
+
+function Get-NuGetUpgradeAvailableVersions {
+    param(
+        [string]$PackageId,
+        [string]$RepoRoot
+    )
+
+    $cacheKey = "$RepoRoot|$PackageId"
+    if ($script:NuGetUpgradeAvailableVersionsCache.ContainsKey($cacheKey)) {
+        return $script:NuGetUpgradeAvailableVersionsCache[$cacheKey]
+    }
+
+    Push-Location -LiteralPath $RepoRoot
     try {
-        $response = Invoke-RestMethod -Uri $url -Method Get -ErrorAction Stop
-        $versions = @($response.versions)
-        $script:NuGetUpgradeAvailableVersionsCache[$lowerId] = $versions
-        return $versions
+        $mapping = Get-NuGetUpgradeSourceMapping -RepoRoot $RepoRoot
+        $sourceArguments = @(Get-NuGetUpgradeMappedSources -PackageId $PackageId -Mapping $mapping | ForEach-Object { '--source'; $_ })
+        $output = & dotnet package search $PackageId --exact-match --prerelease --format json @sourceArguments 2>&1
+        $exitCode = $LASTEXITCODE
+    }
+    finally {
+        Pop-Location
+    }
+
+    try {
+        $response = (($output | Where-Object { $_ -is [string] }) -join [Environment]::NewLine) | ConvertFrom-Json -ErrorAction Stop
+        $results = @($response.searchResult)
     }
     catch {
-        throw "Failed to query available versions for '$PackageId' from '$url': $($_.Exception.Message)"
+        throw "NuGet package search failed for '$PackageId' (exit code $exitCode, no valid JSON response)."
     }
+
+    # A source can fail independently while the search command returns a zero exit code.
+    foreach ($result in @($response) + $results) {
+        $problems = $result.PSObject.Properties['problems']
+        if ($null -ne $problems -and $problems.Value.Count -gt 0) {
+            $source = $result.PSObject.Properties['sourceName']
+            $context = if ($null -ne $source) { " on NuGet source '$($source.Value)'" } else { '' }
+            $detail = ($problems.Value | ForEach-Object { $_.text }) -join ' '
+            $detail = $detail -replace '(?i)(https?://)[^\s/@]+@', '$1[redacted]@' -replace '(?i)(https?://[^\s?]+)\?[^\s]+', '$1?[redacted]'
+            throw "NuGet package search failed for '$PackageId'$($context): $detail"
+        }
+    }
+    if ($exitCode -ne 0 -or $results.Count -eq 0) {
+        throw "NuGet package search failed for '$PackageId' (exit code $exitCode, no successful source results)."
+    }
+
+    $versions = @(
+        foreach ($result in $results) {
+            $packages = $result.PSObject.Properties['packages']
+            if ($null -ne $packages) {
+                $packages.Value | Where-Object id -eq $PackageId | Select-Object -ExpandProperty version
+            }
+        }
+    )
+    $versions = @($versions | Select-Object -Unique)
+    $script:NuGetUpgradeAvailableVersionsCache[$cacheKey] = $versions
+    return $versions
 }
 
 function Get-NuGetUpgradeFrameworkMajor {

@@ -23,6 +23,12 @@ This skill safely analyzes and applies NuGet package upgrades while respecting e
 - repository root or current working directory
 - root-level `nuget-upgrade-exclusions.json`
 
+The workflow discovers a root-level `.sln` or `.slnx` and accepts an explicit `-SolutionPath`. If both formats are present, discovery prefers `.sln`. Use a .NET SDK that supports the solution format, MSBuild property evaluation, `dotnet nuget config paths`, and `dotnet package search`.
+
+MSBuild evaluates `TargetFramework` and `TargetFrameworks` for each project, including values inherited from `Directory.Build.props` and other imports. The evaluated frameworks drive both direct-version caps and resolved-graph checks.
+
+Package discovery uses the repository's effective NuGet configuration and credential providers. When package source mappings are configured, the search uses the enabled sources for the most specific match. A failure from any queried source stops version discovery with its diagnostic.
+
 ## Workflow
 
 1. Read `nuget-upgrade-exclusions.json`.

@@ -108,7 +108,7 @@ foreach ($definition in $definitions) {
 
     $currentInfo = ConvertTo-NuGetUpgradeVersionInfo -Version $definition.CurrentVersion
     $availableVersions = @(
-        Get-NuGetUpgradeAvailableVersions -PackageId $definition.PackageId |
+        Get-NuGetUpgradeAvailableVersions -PackageId $definition.PackageId -RepoRoot $RepoRoot |
         ForEach-Object { ConvertTo-NuGetUpgradeVersionInfo -Version $_ } |
         Where-Object {
             ($effectiveAllowPrerelease -or -not $_.IsPrerelease) -and
