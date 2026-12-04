@@ -16,6 +16,10 @@
     <PackageVersion Include="Azure.Messaging.ServiceBus" Version="7.20.1" Condition="'$(TargetFramework)' == 'net8.0' Or '$(TargetFramework)' == 'net9.0'" />
     <PackageVersion Include="Azure.Messaging.ServiceBus" Version="7.21.0" Condition="'$(TargetFramework)' == 'net10.0'" />
     <PackageVersion Include="Azure.Messaging.ServiceBus" Version="7.21.0" Condition="'$(TargetFramework)' == 'net11.0'" />
+    <!-- Azure.Security.KeyVault.Secrets 4.9+ pulls Azure.Core 1.51+, which brings 10.x System.* packages into .NET 8 and .NET 9. -->
+    <PackageVersion Include="Azure.Security.KeyVault.Secrets" Version="4.8.0" Condition="'$(TargetFramework)' == 'net8.0' Or '$(TargetFramework)' == 'net9.0'" />
+    <PackageVersion Include="Azure.Security.KeyVault.Secrets" Version="4.12.0" Condition="'$(TargetFramework)' == 'net10.0'" />
+    <PackageVersion Include="Azure.Security.KeyVault.Secrets" Version="4.12.0" Condition="'$(TargetFramework)' == 'net11.0'" />
     <PackageVersion Include="Azure.Storage.Blobs" Version="12.30.2" Condition="'$(TargetFramework)' == 'netstandard2.0'" />
     <PackageVersion Include="Azure.Storage.Blobs" Version="12.27.0" Condition="'$(TargetFramework)' == 'net8.0' Or '$(TargetFramework)' == 'net9.0'" />
     <PackageVersion Include="Azure.Storage.Blobs" Version="12.30.2" Condition="'$(TargetFramework)' == 'net10.0'" />
@@ -112,6 +116,10 @@
     <PackageVersion Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.15" Condition="'$(TargetFramework)' == 'net462'" />
     <PackageVersion Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="8.0.2" Condition="'$(TargetFramework)' == 'net8.0'" />
     <PackageVersion Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="9.0.23" Condition="'$(TargetFramework)' == 'net9.0'" />
+    <PackageVersion Include="Microsoft.Extensions.Diagnostics.HealthChecks" Version="10.0.15" Condition="'$(TargetFramework)' == 'net10.0'" />
+    <PackageVersion Include="Microsoft.Extensions.Diagnostics.HealthChecks" Version="11.0.0" Condition="'$(TargetFramework)' == 'net11.0'" />
+    <PackageVersion Include="Microsoft.Extensions.Diagnostics.HealthChecks" Version="8.0.34" Condition="'$(TargetFramework)' == 'net8.0'" />
+    <PackageVersion Include="Microsoft.Extensions.Diagnostics.HealthChecks" Version="9.0.23" Condition="'$(TargetFramework)' == 'net9.0'" />
     <PackageVersion Include="Microsoft.Extensions.FileProviders.Abstractions" Version="10.0.15" Condition="'$(TargetFramework)' == 'net10.0'" />
     <PackageVersion Include="Microsoft.Extensions.FileProviders.Abstractions" Version="11.0.0" Condition="'$(TargetFramework)' == 'net11.0'" />
     <PackageVersion Include="Microsoft.Extensions.FileProviders.Abstractions" Version="10.0.15" Condition="'$(TargetFramework)' == 'net462' And '$(MSBuildProjectName)' == 'Umbrella.Legacy.WebUtilities'" />
@@ -232,4 +240,4 @@
     <PackageReference Include="Moq" />
     <PackageReference Include="xunit.v3.mtp-v2" />
   </ItemGroup>
-</Project>
+</Project>
