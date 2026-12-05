@@ -122,14 +122,14 @@ Entra mode. See "Blob Storage" in `references\code-templates.md`.
 - Build one `BlobServiceClient` from `FileSystem:AzureBlobServiceUri` and the shared credential: `new BlobServiceClient(options.AzureBlobServiceUri, azureCredential)`. Register it as a singleton and reuse it for the file provider, data protection and the health check.
 - Replace every construction from a connection string, including Umbrella's file provider and data protection helpers.
 
-Check this repo's Umbrella APIs before choosing how. At the time of writing:
+Check which Umbrella APIs the consuming repo's Umbrella version has before choosing how. After `dotnet restore`, search the package XML docs in the NuGet cache: `%USERPROFILE%\.nuget\packages\umbrella.filesystem.azurestorage\<version>\lib\<tfm>\Umbrella.FileSystem.AzureStorage.xml` for `StorageServiceUri`, and `umbrella.aspnetcore.webutilities.dataprotection\<version>\lib\<tfm>\Umbrella.AspNetCore.WebUtilities.DataProtection.xml` for `PersistKeysToBlobStorageAndProtectWithKeyVault(`.
 
-| Umbrella API | URI + `TokenCredential` support | What to do |
+| Umbrella API | Versions with credential support | Older versions |
 |---|---|---|
-| `UmbrellaAzureBlobStorageFileProviderOptions` / `AddUmbrellaAzureBlobFileStorageProvider` (`Umbrella.FileSystem.AzureStorage`) | **No.** Only `StorageConnectionString`; the provider builds its client from it in `InitializeOptions`. | Use the subclass in `references\code-templates.md`: it passes an endpoint-only connection string (`BlobEndpoint=<uri>`, which carries no secret) so the base class can initialize, then replaces the protected `ServiceClient` with the shared credential-based client. |
-| `PersistKeysToBlobStorageAndProtectWithKeyVaultAsync` (`Umbrella.AspNetCore.WebUtilities.DataProtection`) | **No.** Takes a storage connection string and always uses `new DefaultAzureCredential()`. | Stop calling it. Use the Azure SDK chain in Step 5 directly. |
+| `UmbrellaAzureBlobStorageFileProviderOptions` / `AddUmbrellaAzureBlobFileStorageProvider` (`Umbrella.FileSystem.AzureStorage`) | Set `StorageServiceClient` to the shared client (preferred), or `StorageServiceUri` with `StorageCredential`. Leave `StorageConnectionString` unset: validation requires exactly one of the three. | Only `StorageConnectionString`. Use the subclass in `references\code-templates.md`: it passes an endpoint-only connection string (`BlobEndpoint=<uri>`, which carries no secret) so the base class can initialize, then replaces the protected `ServiceClient` with the shared credential-based client. |
+| Data protection helper (`Umbrella.AspNetCore.WebUtilities.DataProtection`) | `PersistKeysToBlobStorageAndProtectWithKeyVault(keyVaultName, blobServiceClient, azureCredential, container, keysFile, keyName)`, or its `Async` overload with a `CancellationToken`. | Only the connection-string `PersistKeysToBlobStorageAndProtectWithKeyVaultAsync`, which always uses `new DefaultAzureCredential()`. Stop calling it and use the Azure SDK chain in Step 5 directly. |
 
-Before using a workaround, check the consuming repo's actual Umbrella version: if a later version adds a URI or credential overload, use it instead and say so in the report. If any other library in the app accepts only a connection string, say so in the report and use the direct Azure SDK equivalent. Never leave a secret in place to keep an API working.
+Prefer the Umbrella APIs when the repo's version has them. Do not upgrade Umbrella only for this unless the user agrees (use `umbrella-nuget-safe-upgrade`). Say in the report which path was used. If any other library in the app accepts only a connection string, say so in the report and use the direct Azure SDK equivalent. Never leave a secret in place to keep an API working.
 
 Connection strings mode: leave the storage connection string code as it is, and make sure its value comes only from the branch development vault locally, and from the application vault or App Service settings when deployed.
 
@@ -138,10 +138,10 @@ Connection strings mode: leave the storage connection string code as it is, and 
 Outside Development, persist keys to Blob Storage and protect them with the application Key Vault, using the shared client and credential. See "Data protection" in `references\code-templates.md`.
 
 - Keep the repo's existing container name, blob name, Key Vault key name and `SetApplicationName` value, so existing keys still load and existing cookies and tokens stay valid. Use `dpapi-keys`, `keys.xml` and `DataProtectionKey` only when the repo has no existing names.
-- Create the container if it does not exist.
+- When the repo's Umbrella version has it (Step 4), use `PersistKeysToBlobStorageAndProtectWithKeyVault(keyVaultName, blobServiceClient, azureCredential, ...)`; it creates the container and an empty keys file when they are missing. Otherwise use the Azure SDK chain, and create the container if it does not exist.
 - Fix discarded async calls (`_ = ...Async(...)`) on this path: call the synchronous method, or await it.
 - Leave Development on the default local key ring unless the repo already does something else.
-- Add `Azure.Extensions.AspNetCore.DataProtection.Blobs` and `Azure.Extensions.AspNetCore.DataProtection.Keys` if not referenced. Remove `Umbrella.AspNetCore.WebUtilities.DataProtection` if nothing else uses it.
+- For the Azure SDK chain, add `Azure.Extensions.AspNetCore.DataProtection.Blobs` and `Azure.Extensions.AspNetCore.DataProtection.Keys` if not referenced, and remove `Umbrella.AspNetCore.WebUtilities.DataProtection` if nothing else uses it.
 
 ## Step 6 -- SQL
 
@@ -273,7 +273,7 @@ Report:
 - files changed, grouped by step;
 - secrets removed, by key and file (no values), and **which credentials were ever committed to git and must be rotated**: SQL passwords, storage account keys (rotate the key and regenerate any SAS), and third-party API keys and passwords. Rotate them even though they are now gone from the files;
 - the Key Vault secrets each development vault needs, by secret name (`Section--Key`), for the team to create;
-- Umbrella API gaps that applied and the workaround used (Step 4), and any other connection-string-only library found;
+- for the blob file provider and data protection, whether the Umbrella credential APIs or the workaround for older versions was used (Step 4), and any other connection-string-only library found;
 - the test host switch and blob override, and any live-test project that still reads the vaults;
 - prerequisites, each met, not met or unknown, and the infrastructure settings and role assignments still missing;
 - validation results, including the design-time `dotnet ef` run and the secret grep.

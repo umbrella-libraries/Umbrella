@@ -107,9 +107,24 @@ var blobServiceClient = new BlobServiceClient(blobServiceUri, azureCredential);
 _ = builder.Services.AddSingleton(blobServiceClient);
 ```
 
-### Umbrella blob file provider (connection string only)
+### Umbrella blob file provider
 
-`UmbrellaAzureBlobStorageFileProvider` builds its `BlobServiceClient` from `StorageConnectionString` in `InitializeOptions`, and its options validation requires that string. Until Umbrella offers a URI and credential option, subclass both:
+Umbrella versions with credential support (`UmbrellaAzureBlobStorageFileProviderOptions.StorageServiceClient` exists):
+
+```csharp
+_ = builder.Services.AddUmbrellaAzureBlobFileStorageProvider((serviceProvider, options) =>
+{
+	// Exactly one of StorageServiceClient, StorageServiceUri (with StorageCredential) or StorageConnectionString.
+	options.StorageServiceClient = serviceProvider.GetRequiredService<BlobServiceClient>();
+	// Keep the repo's existing options (CacheContainerResolutions, AllowUnhandledFileAuthorizationChecks, and so on).
+});
+```
+
+`options.StorageServiceUri = blobServiceUri; options.StorageCredential = azureCredential;` works too, but builds a second client; prefer the shared one. Remove any `StorageConnectionString` assignment, including one bound from configuration.
+
+### Umbrella blob file provider (older versions: connection string only)
+
+In older versions, `UmbrellaAzureBlobStorageFileProvider` builds its `BlobServiceClient` from `StorageConnectionString` in `InitializeOptions`, and its options validation requires that string. Subclass both:
 
 ```csharp
 using Azure.Storage.Blobs;
@@ -166,11 +181,24 @@ _ = builder.Services.AddUmbrellaAzureBlobFileStorageProvider<IndyRecordsBlobStor
 });
 ```
 
-Check the namespaces of `IMimeTypeUtility`, `IGenericTypeConverter` and `IValidatableUmbrellaOptions` against the Umbrella version the repo uses. If that version's options or registration already accept a URI and credential or a `BlobServiceClient`, use that instead of this subclass.
+Check the namespaces of `IMimeTypeUtility`, `IGenericTypeConverter` and `IValidatableUmbrellaOptions` against the Umbrella version the repo uses. When the repo later moves to an Umbrella version with credential support, delete both classes and use the registration above.
 
 ## Data protection
 
-Outside Development:
+Outside Development, with an Umbrella version that has the credential overloads:
+
+```csharp
+if (keyVaultName is not null)
+{
+	// Keep the repo's existing container, blob and key names so existing keys still load.
+	_ = builder.Services.AddDataProtection()
+		.PersistKeysToBlobStorageAndProtectWithKeyVault(keyVaultName, blobServiceClient, azureCredential, "dpapi-keys", "keys.xml", "DataProtectionKey");
+}
+```
+
+It creates the container and an empty `keys.xml` when missing, persists keys to that blob, and protects them with `https://{keyVaultName}.vault.azure.net/keys/{keyName}` using the credential. `PersistKeysToBlobStorageAndProtectWithKeyVaultAsync(..., cancellationToken)` does the same where the call can be awaited; await it before `builder.Build()`.
+
+With older Umbrella versions, use the Azure SDK directly:
 
 ```csharp
 using Azure.Storage.Blobs;
@@ -188,7 +216,7 @@ if (keyVaultName is not null)
 }
 ```
 
-Keep any existing `SetApplicationName(...)` and key lifetime settings in the chain. This replaces Umbrella's `PersistKeysToBlobStorageAndProtectWithKeyVaultAsync`, which needs a storage connection string and always uses `DefaultAzureCredential`. A missing `keys.xml` blob is fine: the key ring creates it on first write.
+Keep any existing `SetApplicationName(...)` and key lifetime settings in the chain. This replaces the older connection-string `PersistKeysToBlobStorageAndProtectWithKeyVaultAsync(keyVaultName, storageConnectionString, ...)`, which always uses `DefaultAzureCredential`. A missing `keys.xml` blob is fine: the key ring creates it on first write.
 
 Replace discarded async calls such as `_ = builder.Services.AddDataProtection().PersistKeysToBlobStorageAndProtectWithKeyVaultAsync(...)`: the discarded task let startup continue before the key ring was configured and swallowed its exceptions.
 
