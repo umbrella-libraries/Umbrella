@@ -69,7 +69,7 @@ if (!keyVaultDisabled)
 }
 ```
 
-`EF.IsDesignTime` is in EF Core 8 and later. Do not replace it with a check of the entry assembly's name: design-time hosts with other names, such as migration bundles, would load the vaults. Confirm the guard by running the repo's `dotnet ef` command signed out.
+`EF.IsDesignTime` is in EF Core 7 and later. Do not replace it with a check of the entry assembly's name: design-time hosts with other names, such as migration bundles, would load the vaults. Confirm the guard by running the repo's `dotnet ef` command signed out.
 
 Remove `GetDebugView()` and any configuration dump. They print every secret the vaults supply.
 
@@ -221,17 +221,29 @@ Replace discarded async calls such as `_ = builder.Services.AddDataProtection().
 
 ## SQL
 
-With `Microsoft.Data.SqlClient` 7.0 or later, the `Active Directory *` authentication modes need the Azure extension package at the same version:
+With `Microsoft.Data.SqlClient` 7.0 or later, the `Active Directory *` authentication modes need the Azure extension package:
+
+| Resolved `Microsoft.Data.SqlClient` | `Microsoft.Data.SqlClient.Extensions.Azure` |
+|---|---|
+| 5.x or 6.x | None: the provider is in the core package |
+| 7.0.0 or 7.0.1 | `1.0.0` |
+| 7.0.2 or later | The same version as SqlClient |
+
+A multi-targeted app whose target frameworks resolve different SqlClient lines needs the target-framework condition on both the central version and the app's reference. Here `net8.0` resolves SqlClient 6.1 and `net10.0` resolves 7.1.1:
 
 ```xml
-<!-- Directory.Packages.props: the version Microsoft.Data.SqlClient resolves to, in the same target-framework-conditioned group -->
-<PackageVersion Include="Microsoft.Data.SqlClient.Extensions.Azure" Version="7.1.1" />
+<!-- Directory.Packages.props: in the group that sets, or matches, that target's SqlClient version -->
+<ItemGroup Condition="'$(TargetFramework)' == 'net10.0'">
+	<PackageVersion Include="Microsoft.Data.SqlClient.Extensions.Azure" Version="7.1.1" />
+</ItemGroup>
 
-<!-- App .csproj: no Version attribute -->
-<PackageReference Include="Microsoft.Data.SqlClient.Extensions.Azure" />
+<!-- App .csproj: the same condition, no Version attribute -->
+<ItemGroup Condition="'$(TargetFramework)' == 'net10.0'">
+	<PackageReference Include="Microsoft.Data.SqlClient.Extensions.Azure" />
+</ItemGroup>
 ```
 
-It registers its provider itself; add no `SqlAuthenticationProvider` code. Versions 5.x and 6.x include the provider and need no extra package.
+Without the condition on the reference, restore fails with NU1010 on `net8.0`, which has no central version for the package. When every target framework resolves SqlClient 7.0 or later, the reference can be unconditioned. It registers its provider itself; add no `SqlAuthenticationProvider` code.
 
 ## Health checks
 
