@@ -160,7 +160,10 @@ stages:
 
             $testFilterArguments = @()
             if ($testProject.Name -eq 'Umbrella.AspNetCore.WebUtilities.Test.csproj') {
-              $testFilterArguments = @('--filter-not-method', '*ConcreteControllers_ControlAuthorization_AndStreamToAzurite')
+              $testFilterArguments = @(
+                '--filter-not-method', '*ConcreteControllers_ControlAuthorization_AndStreamToAzurite'
+                '--filter-not-method', 'Umbrella.AspNetCore.WebUtilities.Test.Extensions.IDataProtectionBuilderExtensionsTest.*'
+              )
             }
 
             & dotnet test `
@@ -277,7 +280,10 @@ stages:
 
             $testFilterArguments = @()
             if ($testProject.EndsWith('Umbrella.AspNetCore.WebUtilities.Test.csproj')) {
-              $testFilterArguments = @('--filter-method', '*ConcreteControllers_ControlAuthorization_AndStreamToAzurite')
+              $testFilterArguments = @(
+                '--filter-method', '*ConcreteControllers_ControlAuthorization_AndStreamToAzurite'
+                '--filter-method', 'Umbrella.AspNetCore.WebUtilities.Test.Extensions.IDataProtectionBuilderExtensionsTest.*'
+              )
             }
 
             & dotnet test `

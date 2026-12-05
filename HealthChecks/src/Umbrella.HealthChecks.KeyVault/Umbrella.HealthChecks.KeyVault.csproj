@@ -6,7 +6,7 @@
 
 	<PropertyGroup>
 		<PackageId>Umbrella.HealthChecks.KeyVault</PackageId>
-		<Description>This package contains a health check that verifies an Azure Key Vault is reachable, and that the calling identity can read its secrets, by listing them. No named secret is needed, so it works with an empty vault.</Description>
+		<Description>This package contains a health check that verifies an Azure Key Vault is reachable, and that the calling identity can list its secret metadata, by listing secret properties. It does not read secret values, so a healthy result does not prove the identity can read them. No named secret is needed, so it works with an empty vault.</Description>
 	</PropertyGroup>
 
 	<ItemGroup>

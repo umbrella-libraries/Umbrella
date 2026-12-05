@@ -25,6 +25,12 @@ using Microsoft.EntityFrameworkCore;
 // Set only by test hosts (UseSetting), never by an appsettings file or a deployed environment.
 bool keyVaultDisabled = builder.Configuration.GetValue<bool>("KeyVault:Disabled");
 
+// App Service sets WEBSITE_INSTANCE_ID on every instance; use the platform's own variable on other hosts
+// (CONTAINER_APP_NAME on Container Apps). Without this guard a deployed app with the switch set would skip its vault,
+// the vault health check and the shared data-protection key ring, and could still start.
+if (keyVaultDisabled && !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("WEBSITE_INSTANCE_ID")))
+	throw new InvalidOperationException("KeyVault:Disabled is only for test hosts and must not be set on a deployed app.");
+
 IReadOnlyList<string> developmentVaultNames = [];
 string? keyVaultName = null;
 
@@ -63,14 +69,7 @@ if (!keyVaultDisabled)
 }
 ```
 
-`EF.IsDesignTime` is in EF Core 9 and later. On EF Core 8, use an equivalent guard, for example:
-
-```csharp
-// The dotnet-ef tool runs ef.dll as the entry assembly and loads the app's startup assembly into it.
-bool isDesignTime = Assembly.GetEntryAssembly()?.GetName().Name == "ef";
-```
-
-Confirm whichever guard is used by running the repo's `dotnet ef` command signed out.
+`EF.IsDesignTime` is in EF Core 8 and later. Do not replace it with a check of the entry assembly's name: design-time hosts with other names, such as migration bundles, would load the vaults. Confirm the guard by running the repo's `dotnet ef` command signed out.
 
 Remove `GetDebugView()` and any configuration dump. They print every secret the vaults supply.
 
@@ -219,6 +218,20 @@ if (keyVaultName is not null)
 Keep any existing `SetApplicationName(...)` and key lifetime settings in the chain. This replaces the older connection-string `PersistKeysToBlobStorageAndProtectWithKeyVaultAsync(keyVaultName, storageConnectionString, ...)`, which always uses `DefaultAzureCredential`. A missing `keys.xml` blob is fine: the key ring creates it on first write.
 
 Replace discarded async calls such as `_ = builder.Services.AddDataProtection().PersistKeysToBlobStorageAndProtectWithKeyVaultAsync(...)`: the discarded task let startup continue before the key ring was configured and swallowed its exceptions.
+
+## SQL
+
+With `Microsoft.Data.SqlClient` 7.0 or later, the `Active Directory *` authentication modes need the Azure extension package at the same version:
+
+```xml
+<!-- Directory.Packages.props: the version Microsoft.Data.SqlClient resolves to, in the same target-framework-conditioned group -->
+<PackageVersion Include="Microsoft.Data.SqlClient.Extensions.Azure" Version="7.1.1" />
+
+<!-- App .csproj: no Version attribute -->
+<PackageReference Include="Microsoft.Data.SqlClient.Extensions.Azure" />
+```
+
+It registers its provider itself; add no `SqlAuthenticationProvider` code. Versions 5.x and 6.x include the provider and need no extra package.
 
 ## Health checks
 

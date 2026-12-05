@@ -61,8 +61,8 @@ Make no edits during preflight. Record findings for the audit report in Step 0.
    - discarded async calls (`_ = SomethingAsync(...)`) in startup, especially around data protection;
    - health check registrations for SQL, Blob Storage and Key Vault;
    - `GetDebugView()` calls and any code that logs or prints configuration.
-7. **Check the SQL client.** Find the resolved `Microsoft.Data.SqlClient` version (directly or through EF Core) with `dotnet list <project> package --include-transitive`. It must be 5.x or later for `Authentication=Active Directory Default` with this credential flow. Note `System.Data.SqlClient` usage: it does not support it and must be replaced.
-8. **Check EF Core.** Note the EF Core version. `EF.IsDesignTime` exists from EF Core 9. On older versions plan the alternative guard in `references\code-templates.md`. Note whether CI runs `dotnet ef migrations script` or `dotnet ef database update` against this host.
+7. **Check the SQL client.** Find the resolved `Microsoft.Data.SqlClient` version (directly or through EF Core) with `dotnet list <project> package --include-transitive`. It must be 5.x or later for `Authentication=Active Directory Default` with this credential flow. From 7.0 the Entra authentication modes ship in a separate package, `Microsoft.Data.SqlClient.Extensions.Azure`, which the app needs at the same version as the resolved `Microsoft.Data.SqlClient`. Without it the app builds, and the first SQL connection throws `Cannot find an authentication provider for 'ActiveDirectoryDefault'`. EF Core 11 and ASP.NET Core 11 bring in 7.x transitively. A multi-targeted app can resolve a different version per framework, so check each one. Note whether the extension package is referenced, and at what version. Note `System.Data.SqlClient` usage: it does not support Entra authentication and must be replaced.
+8. **Check EF Core.** Note the EF Core version. `EF.IsDesignTime` exists from EF Core 8. EF Core 7 and earlier are out of support: report it, and offer to move EF Core to 8 or later with `umbrella-nuget-safe-upgrade` before this migration. Do not replace the flag with an entry-assembly name check, which misses design-time hosts with other names, such as migration bundles. Note whether CI runs `dotnet ef migrations script` or `dotnet ef database update` against this host.
 9. **Check package management.** Open `Directory.Packages.props`:
    - real central package management (`ManagePackageVersionsCentrally=true` and `<PackageVersion>` items), or
    - a shared file of `<PackageReference>` items imported into every project.
@@ -100,7 +100,7 @@ Load Key Vaults as configuration sources in startup, before anything reads the s
 
 - **Development**: read `KeyVault:DevelopmentVaultNames` as a `string[]`, but use an empty list when `EF.IsDesignTime` is true. CI runs `dotnet ef migrations script`, which builds this host as Development with nobody signed in, and contacting a vault there fails the build. Add each non-blank name, in order, with `AddAzureKeyVault(new Uri($"https://{name}.vault.azure.net"), azureCredential)`. Later vaults override earlier ones, so the shared vault comes first and a branch vault second. If any vault was added, re-add `AddEnvironmentVariables()` and `AddCommandLine(args)` so environment variables (for example from an Aspire AppHost) and command-line arguments stay on top.
 - **Not Development**: require `KeyVault:Name` and fail at startup with a clear message when it is missing. Add `AddAzureKeyVault(new Uri($"https://{keyVaultName}.vault.azure.net"), azureCredential)`.
-- **Test hosts**: honour the test switch from Step 8, so test hosts never contact a vault.
+- **Test hosts**: honour the test switch from Step 8, so test hosts never contact a vault. Refuse the switch on a deployed host (Step 8).
 - Remove `GetDebugView()` calls and any code that logs, prints or returns configuration values. Report each one removed.
 - Add `Azure.Extensions.AspNetCore.Configuration.Secrets` if it is not already referenced.
 
@@ -150,6 +150,7 @@ Entra mode:
 - Set the development connection string in `appsettings.Development.json` under the discovered key (default `ConnectionStrings:ApplicationDatabaseConnection`), in the exact format in `references\configuration-contract.md`: `Authentication=Active Directory Default`, with no `User Id` or `Password`.
 - Remove the connection string from `appsettings.json` and every other committed file. Deployed environments supply it as an App Service setting.
 - If the resolved `Microsoft.Data.SqlClient` is older than 5.x, raise it through the repo's package-management pattern (prefer `umbrella-nuget-safe-upgrade`). Replace `System.Data.SqlClient` usage.
+- If the resolved `Microsoft.Data.SqlClient` is 7.0 or later, add `Microsoft.Data.SqlClient.Extensions.Azure` to the app project at the same version, through the repo's package-management pattern. With central package management, pin it to that version in the same target-framework-conditioned group as the version it must match, once per framework when they resolve different versions. It needs no registration code. On 5.x and 6.x the Entra providers are in the core package, so do not add it there. See "SQL" in `references\code-templates.md`.
 - Do not add a `SqlAuthenticationProvider` or token callback when the connection string already says `Active Directory Default`. `Active Directory Default` uses `DefaultAzureCredential` inside SqlClient: locally it finds the same Visual Studio or Azure CLI sign-in, and in App Service the system-assigned identity, because `AZURE_CLIENT_ID` is not set.
 
 Connection strings mode: remove the connection string from every committed file. It comes from the branch development vault locally (secret `ConnectionStrings--<Name>`).
@@ -182,7 +183,8 @@ Use the repo's existing switch if it has one. Otherwise add the `KeyVault:Disabl
 
 - Startup reads it before `builder.Build()` and skips all vault loading and vault health checks when it is true.
 - Each test factory sets it with `builder.UseSetting("KeyVault:Disabled", "true")`. A host setting reaches startup before `Build()`, and no `appsettings` file sets this key, so nothing overrides it.
-- Never set it in any `appsettings*.json`, App Service setting or pipeline variable. Startup fails loudly through required options if it is ever set in a deployed app.
+- Startup throws when the switch is set on a deployed host. Detect the host from a variable the platform sets on every instance: `WEBSITE_INSTANCE_ID` on App Service, `CONTAINER_APP_NAME` on Container Apps, or the repo's own marker. Otherwise a deployed app with the switch set skips its vault, the vault health check and the shared data-protection key ring, and can still start if App Service supplies the other settings. Its instances then cannot read each other's cookies.
+- Never set it in any `appsettings*.json`, App Service setting or pipeline variable.
 
 Also make sure test configuration overrides supply `FileSystem:AzureBlobServiceUri` (for example the Azurite blob endpoint) instead of `FileSystem:AzureConnectionString`. A credential-based client cannot authenticate to Azurite: give the test host an Azurite-backed `BlobServiceClient` built from Azurite's well-known development connection string, which is public and not a secret. If the repo uses `umbrella-dotnet-configure-integration-test-isolation`, follow its override layer and record the change there.
 
@@ -248,7 +250,8 @@ Then:
 1. `dotnet ef migrations script --idempotent --project <DataProject> --startup-project <AppProject>` (or the repo's CI command) runs with nobody signed in. If it can, run it from a shell where `az account show` fails, or with network access to the vaults blocked.
 2. Grep the repo for `Password=`, `Pwd=`, `AccountKey=`, `SharedAccessSignature=`, `sig=`, `AzureConnectionString`, `DefaultAzureCredential`, `AZURE_CLIENT_ID` and `GetDebugView`. Only expected matches remain (for example the Azurite development connection string in test code), each listed in the report.
 3. If the developer is signed in and on the allowed network, run the app in Development and check the health endpoint: the SQL, `Storage` and `Key Vault (<vault>.vault.azure.net)` checks are healthy. If they are not, report what the check said; most failures are missing roles or firewall rules from the Prerequisites.
-4. `dotnet list <AppProject> package --include-transitive` shows `Umbrella.HealthChecks.KeyVault` at the repo's Umbrella version and `Microsoft.Data.SqlClient` 5.x or later.
+4. `dotnet list <AppProject> package --include-transitive` shows `Umbrella.HealthChecks.KeyVault` at the repo's Umbrella version and `Microsoft.Data.SqlClient` 5.x or later for every target framework. Where `Microsoft.Data.SqlClient` is 7.0 or later, `Microsoft.Data.SqlClient.Extensions.Azure` is listed at the same version. A build does not catch a missing extension package: only this check, or a real Entra connection in check 3, does.
+5. Startup refuses the test switch on a deployed host. Run the app with `ASPNETCORE_ENVIRONMENT=Production`, `KeyVault__Disabled=true` and the deployed-host variable from Step 8 (for example `WEBSITE_INSTANCE_ID=local-check`), and confirm startup stops with the `KeyVault:Disabled` error before it contacts anything.
 
 ## Analyzer compatibility
 

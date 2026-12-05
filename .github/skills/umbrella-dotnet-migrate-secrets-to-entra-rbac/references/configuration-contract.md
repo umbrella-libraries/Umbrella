@@ -21,7 +21,7 @@ Server=tcp:<server>.database.windows.net,1433;Initial Catalog=<db>;Authenticatio
 ```
 
 - No `User Id`, `Password`, `UID` or `PWD`.
-- Requires `Microsoft.Data.SqlClient` 5.x or later.
+- Requires `Microsoft.Data.SqlClient` 5.x or later. From 7.0, also `Microsoft.Data.SqlClient.Extensions.Azure` at the same version; without it the first connection throws `Cannot find an authentication provider for 'ActiveDirectoryDefault'`.
 - Keep any extra keywords the repo already relies on (for example `Application Name`) unless they conflict.
 
 ## `appsettings.Development.json` shape (Entra mode)
