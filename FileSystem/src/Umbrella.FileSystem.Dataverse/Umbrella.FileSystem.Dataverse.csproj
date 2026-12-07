@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
 	<PropertyGroup>
-		<TargetFrameworks>net8.0;net9.0;net10.0;net11.0</TargetFrameworks>
+		<TargetFrameworks>net10.0;net11.0</TargetFrameworks>
 	</PropertyGroup>
 	<PropertyGroup>
 		<PackageId>Umbrella.FileSystem.Dataverse</PackageId>
@@ -15,14 +15,6 @@
 	<ItemGroup>
 		<None Include="..\..\..\icon.png" Pack="true" PackagePath="\" />
 	</ItemGroup>
-	<ItemGroup Condition="'$(TargetFramework)' == 'net8.0'">
-		<PackageReference Include="System.Security.Cryptography.Xml" />
-	</ItemGroup>
-
-	<ItemGroup Condition="'$(TargetFramework)' == 'net9.0'">
-		<PackageReference Include="System.Security.Cryptography.Xml" />
-	</ItemGroup>
-
 	<ItemGroup Condition="('$(TargetFramework)' == 'net10.0' Or '$(TargetFramework)' == 'net11.0')">
 		<PackageReference Include="System.Security.Cryptography.Xml" />
 	</ItemGroup>
