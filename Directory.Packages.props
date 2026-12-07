@@ -166,8 +166,8 @@
     <PackageVersion Include="Microsoft.Extensions.ObjectPool" Version="10.0.15" Condition="'$(TargetFramework)' == 'net462'" />
     <PackageVersion Include="Microsoft.Extensions.ObjectPool" Version="8.0.34" Condition="'$(TargetFramework)' == 'net8.0'" />
     <PackageVersion Include="Microsoft.Extensions.ObjectPool" Version="9.0.23" Condition="'$(TargetFramework)' == 'net9.0'" />
-    <PackageVersion Include="Microsoft.Graph" Version="6.10.0" />
-    <PackageVersion Include="Microsoft.IdentityModel.Protocols.OpenIdConnect" Version="8.23.0" />
+    <PackageVersion Include="Microsoft.Graph" Version="6.12.0" />
+    <PackageVersion Include="Microsoft.IdentityModel.Protocols.OpenIdConnect" Version="8.25.0" />
     <PackageVersion Include="Microsoft.Maui.Controls" Version="10.0.130" Condition="'$(TargetFramework)' == 'net10.0'" />
     <PackageVersion Include="Microsoft.Maui.Controls" Version="11.0.10" Condition="'$(TargetFramework)' == 'net11.0'" />
     <PackageVersion Include="Microsoft.Maui.Controls" Version="9.0.120" Condition="'$(TargetFramework)' == 'net9.0'" />
@@ -188,18 +188,18 @@
     <PackageVersion Include="ncrontab" Version="3.4.0" />
     <PackageVersion Include="NetArchTest.Rules" Version="1.3.2" />
     <PackageVersion Include="NetVips" Version="3.2.0" />
-    <PackageVersion Include="NetVips.Native.linux-x64" Version="8.18.7" />
-    <PackageVersion Include="NetVips.Native.win-x64" Version="8.18.7" />
+    <PackageVersion Include="NetVips.Native.linux-x64" Version="8.18.8" />
+    <PackageVersion Include="NetVips.Native.win-x64" Version="8.18.8" />
     <PackageVersion Include="Newtonsoft.Json" Version="13.0.4" />
     <PackageVersion Include="Polly.Contrib.WaitAndRetry" Version="1.1.1" />
     <PackageVersion Include="PolySharp" Version="1.17.1" />
     <PackageVersion Include="Riok.Mapperly" Version="4.3.1" />
-    <PackageVersion Include="SkiaSharp" Version="4.157.0" />
-    <PackageVersion Include="SkiaSharp.NativeAssets.Linux" Version="4.157.0" />
-    <PackageVersion Include="StackExchange.Redis" Version="3.4.35" Condition="'$(TargetFramework)' == 'netstandard2.0'" />
+    <PackageVersion Include="SkiaSharp" Version="4.159.0" />
+    <PackageVersion Include="SkiaSharp.NativeAssets.Linux" Version="4.159.0" />
+    <PackageVersion Include="StackExchange.Redis" Version="3.5.0" Condition="'$(TargetFramework)' == 'netstandard2.0'" />
     <PackageVersion Include="StackExchange.Redis" Version="2.13.23" Condition="'$(TargetFramework)' == 'net8.0' Or '$(TargetFramework)' == 'net9.0'" />
-    <PackageVersion Include="StackExchange.Redis" Version="3.4.35" Condition="'$(TargetFramework)' == 'net10.0'" />
-    <PackageVersion Include="StackExchange.Redis" Version="3.4.35" Condition="'$(TargetFramework)' == 'net11.0'" />
+    <PackageVersion Include="StackExchange.Redis" Version="3.5.0" Condition="'$(TargetFramework)' == 'net10.0'" />
+    <PackageVersion Include="StackExchange.Redis" Version="3.5.0" Condition="'$(TargetFramework)' == 'net11.0'" />
     <PackageVersion Include="System.Buffers" Version="4.6.1" />
     <PackageVersion Include="System.CommandLine" Version="3.0.0" />
     <PackageVersion Include="System.ComponentModel.Annotations" Version="5.0.0" />
@@ -224,9 +224,9 @@
     <PackageVersion Include="Testcontainers.Redis" Version="4.17.0" />
     <PackageVersion Include="Testcontainers.ServiceBus" Version="4.17.0" />
     <PackageVersion Include="Tomlyn" Version="2.11.1" />
-    <PackageVersion Include="xunit.v3.assert" Version="4.0.3" />
-    <PackageVersion Include="xunit.v3.extensibility.core" Version="4.0.3" />
-    <PackageVersion Include="xunit.v3.mtp-v2" Version="4.0.3" />
+    <PackageVersion Include="xunit.v3.assert" Version="4.0.4" />
+    <PackageVersion Include="xunit.v3.extensibility.core" Version="4.0.4" />
+    <PackageVersion Include="xunit.v3.mtp-v2" Version="4.0.4" />
     <PackageVersion Include="Xunit.v3.Priority" Version="1.1.18" />
   </ItemGroup>
   <ItemGroup>
