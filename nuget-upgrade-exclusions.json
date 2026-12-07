@@ -2,6 +2,8 @@
   "$schema": "./.claude/skills/umbrella-nuget-safe-upgrade/nuget-upgrade-exclusions.schema.json",
   "packages": [
     { "id": "AutoMapper", "reason": "Major version upgrade requires migration effort. Starting from version 15, it requires a licence." },
+    { "id": "Microsoft.CodeAnalysis.Analyzers", "reason": "Pinned to the Roslyn in the oldest supported consumer SDK (.NET 10 = 5.9). Newer versions stop analyzers and generators loading there (CS9057)." },
+    { "id": "Microsoft.CodeAnalysis.CSharp", "reason": "Pinned to the Roslyn in the oldest supported consumer SDK (.NET 10 = 5.9). Newer versions stop analyzers and generators loading there (CS9057)." },
     { "id": "System.Drawing.Common", "reason": "Review versions manually to preserve Umbrella.DynamicImage.FreeImage's patched cross-platform 4.7.2 pin." }
   ],
   "patterns": [],
