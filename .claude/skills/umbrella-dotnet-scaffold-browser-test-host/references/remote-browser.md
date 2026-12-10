@@ -61,8 +61,7 @@ internal static class RemoteBrowser
 		if (clientVersion != PlaywrightVersion)
 			throw new InvalidOperationException($"The tests use Microsoft.Playwright {clientVersion}, but the browser server is Playwright {PlaywrightVersion}. Update RemoteBrowser.PlaywrightVersion and RemoteBrowser.Image to match the package.");
 
-		IContainer server = new ContainerBuilder()
-			.WithImage(Image)
+		IContainer server = new ContainerBuilder(Image)
 			.WithName($"browser-test-{Guid.NewGuid():N}")
 			.WithCreateParameterModifier(parameters => parameters.User = "pwuser")
 			.WithWorkingDirectory("/home/pwuser")
