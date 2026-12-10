@@ -49,7 +49,7 @@ Before isolating, stubbing or calling any external service, list every dependenc
 - A native package must match its managed package. When a library brings in a newer managed version (for example SkiaSharp through an image library), raise any centrally pinned `*.NativeAssets.Linux` package to the same version, or Linux loads an incompatible native library and the host fails to start while Windows works. Check the resolved versions in `obj/project.assets.json`.
 - Pin the .NET SDK in `global.json` to the version CI uses (`"sdk": { "version": "10.0.404", "rollForward": "latestFeature" }`), so a newer SDK on a developer machine doesn't bring new analyzer errors or a newer C# version. The SDK is separate from the target framework: a .NET 8 solution still needs SDK 10 for `.slnx` files and the Microsoft Testing Platform mode of `dotnet test`.
 - Reproduce a Linux-only failure in a container rather than guessing from the log: the `mcr.microsoft.com/dotnet/sdk` image for CI's SDK version, a fresh clone of the repository with the working changes applied as a patch (never build in the developer's working tree, which would overwrite `obj`), the target framework's runtime installed with Microsoft's `dotnet-install.sh`, `-p:AppHostRuntimeIdentifier=linux-x64` if the SDK doesn't resolve the app host for an older target framework, `libfontconfig1` for SkiaSharp, and no locale set, as on CI.
-- Visual baselines are per OS. The Linux baseline comes from the CI run's published test artifacts, is reviewed before it is copied into the source tree, and is never updated automatically.
+- Browser tests connect to a browser in Playwright's Linux container image, pinned by tag and digest to the `Microsoft.Playwright` version, so every machine renders the same screenshot. Each visual snapshot has one baseline, approved from a local run after review, and never updated automatically.
 - Prefer `WireMock.Net.Minimal` over the full `WireMock.Net` package and check the resolved dependency graph after adding it; the full package can upgrade shared dependencies and break application start-up.
 - Every generated test gets a break check: a deliberate change that makes it fail, then reverted.
 - Ask the user once whether the accessibility gate runs in strict mode or baseline mode (existing violations recorded per page and allowed, new ones fail), and record the answer in the test README.
@@ -65,9 +65,9 @@ Inspect the pipeline and confirm, or propose changes for, each of these:
 
 - every `*.Test.csproj` is built and run (`dotnet test` per project, or a solution-level run that includes them all), with TRX results and coverage published;
 - the test job runs on a Linux agent with Docker available, and container tests fail rather than skip there;
-- Playwright browsers are installed with system dependencies (`playwright.ps1 install --with-deps chromium`, from the first built test project that references Playwright) before the browser tests run;
+- no Playwright browser is installed on the agent: the browser tests start the pinned browser container themselves, as they do locally;
 - the front-end is built before tests that serve it, and `npm test` (plus `npm run lint` when the script exists) runs for each npm project with a real `test` script;
-- on failure, each test project's `TestResults` and visual artifacts folders are published as a build artifact (for example `test-artifacts`), which is also where Linux visual baselines come from;
+- on failure, each test project's `TestResults` and visual artifacts folders are published as a build artifact (for example `test-artifacts`); its received images can be reviewed and approved like a local run's;
 - live service tests stay opt-in and do not run unless their environment variable is set;
 - the test step runs only after a successful build (`condition: succeeded()`). Otherwise a failed earlier step skips the build and every test project then fails with a misleading message (for example that it uses the VSTest runner), which hides the real failure.
 

@@ -4,7 +4,6 @@ Put this in the browser test project, for example `Visual\VisualSnapshot.cs`, wi
 
 ```csharp
 using System.Runtime.CompilerServices;
-using System.Runtime.InteropServices;
 using ImageMagick;
 using Microsoft.Playwright;
 
@@ -18,9 +17,9 @@ using Microsoft.Playwright;
 /// change to text, layout or colour moves channels much further.
 /// </para>
 /// <para>
-/// Fonts render differently on each operating system, so baselines are per platform: Snapshots/{name}.{platform}.png.
-/// CI runs on Linux, so the linux baselines are the ones CI checks; approve them only from a pipeline run. A missing or
-/// different baseline fails the test and writes .received.png (and .expected.png and .diff.png) to visual-artifacts.
+/// The browser always runs in Playwright's pinned Linux container image (see RemoteBrowser), whatever machine the tests
+/// run on, so each snapshot has one baseline, Snapshots/{name}.linux.png, and a local run renders exactly what CI does.
+/// Review and approve baselines from a local run. A missing or different baseline fails the test and writes .received.png (and .expected.png and .diff.png) to visual-artifacts.
 /// Baselines are never updated automatically.
 /// </para>
 /// </remarks>
@@ -28,10 +27,8 @@ internal static class VisualSnapshot
 {
 	private const int ChannelTolerance = 2;
 
-	private static string Platform =>
-		RuntimeInformation.IsOSPlatform(OSPlatform.Windows) ? "windows"
-		: RuntimeInformation.IsOSPlatform(OSPlatform.OSX) ? "macos"
-		: "linux";
+	// The platform the browser renders on: always Linux, in the container.
+	private const string Platform = "linux";
 
 	/// <summary>
 	/// Takes a screenshot of the whole page, as wide as the window, with animations stopped and the caret hidden.
@@ -150,4 +147,4 @@ Notes:
 - Keep the tolerance at 2 levels. If a page still differs between runs, find what varies (an animation, a lazy image, a font loading late) and wait for it or mask it, rather than raising the tolerance.
 - Chromium can't capture a full-page screenshot much taller than about 16,000px; split a page that grows past it (several seeded pages, or a screenshot per section) rather than letting it be cut off.
 - The `visual-artifacts` folder sits under `bin`, which is what the CI failure-artifact step collects.
-- Approving: review the received image (and the diff), copy it over the baseline, commit. Windows baselines come from local runs; Linux baselines from the CI `test-artifacts` of a failed run.
+- Approving: review the received image (and the diff), copy it over the baseline, commit. Approve from a local run or from the CI `test-artifacts` of a failed run; both render in the same container image.

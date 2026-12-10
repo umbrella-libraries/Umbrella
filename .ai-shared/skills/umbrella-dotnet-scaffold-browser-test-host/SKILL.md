@@ -1,13 +1,13 @@
 ---
 name: umbrella-dotnet-scaffold-browser-test-host
-description: 'Scaffold a Playwright browser test project for an Umbrella ASP.NET Core app: a Kestrel mode in the WebApplicationFactory on a loopback port, a separate test project with an assembly fixture when the app hosts once per process, a PageTest base with a fixed context and off-host request blocking, axe and a per-OS visual snapshot helper, and the CI browser install and failure artifacts. Use before generating browser accessibility, visual or journey tests.'
+description: 'Scaffold a Playwright browser test project for an Umbrella ASP.NET Core app: a Kestrel mode in the WebApplicationFactory on a loopback port, a separate test project with an assembly fixture when the app hosts once per process, a PageTest base with a fixed context and off-host request blocking that connects to a browser in Playwright's pinned Linux container image so local and CI screenshots match, axe and a visual snapshot helper with one baseline per snapshot, and the CI failure artifacts. Use before generating browser accessibility, visual or journey tests.'
 ---
 
 # Scaffold Browser Test Host
 
 ## Purpose
 
-Set up, once, everything browser tests need: the real app served by Kestrel on a loopback port, a Playwright test project sharing one host per assembly, a base class that makes every page deterministic and keeps the browser on the test site and the hosts the user chose to keep, an accessibility package and a visual snapshot helper, and the CI steps that install browsers and keep failure evidence.
+Set up, once, everything browser tests need: the real app served by Kestrel on a loopback port, a Playwright test project sharing one host per assembly, a base class that makes every page deterministic and keeps the browser on the test site and the hosts the user chose to keep, a browser that runs in Playwright's pinned Linux container image on every machine, an accessibility package and a visual snapshot helper, and the CI steps that keep failure evidence.
 
 Individual tests come later from `umbrella-dotnet-generate-browser-accessibility-visual-tests` (axe and visual baselines) and `umbrella-dotnet-generate-e2e-journey-tests` (multi-page journeys).
 
@@ -163,6 +163,8 @@ public abstract class IndyRecordsPageTest : PageTest
 }
 ```
 
+Connect the base to a browser in Playwright's container image rather than launching one on the host: add `Shared\RemoteBrowser.cs` from `references\remote-browser.md` and override `ConnectOptionsAsync` in the base as shown there. A screenshot depends on the browser build, fonts and font rendering of the machine the browser runs on, so a browser launched on a developer's Windows machine and one on a Linux CI agent never render the same pixels. With the browser in one pinned image, the tests still run on the host (in the IDE, with breakpoints) but every machine renders the same screenshot, and baselines are approved from a local run. Pin the image by tag and digest to the `Microsoft.Playwright` version the project resolves.
+
 Leave the allowlist empty when the user keeps nothing real. A resource served locally (copied into the test project and fulfilled with `route.FulfillAsync(new() { Path = ... })`) is another option for a required asset whose host is unreliable. Allowed hosts make the tests depend on that host being up; say so in the test README.
 
 Add `Shared\Viewports.cs` from `references\viewports.md` with the widths from Preflight step 8. The context's default viewport stays fixed for tests that don't depend on width; a test that does sets its width with `Viewports.SetAsync` before opening the page, and puts the width's name in its baseline names.
@@ -173,7 +175,7 @@ Add small helpers the app needs, such as resolving a seeded item's URL through `
 
 Add a `VisualSnapshot` helper following `references\visual-snapshot.md`, with `CaptureFullPageAsync(IPage page, params ILocator[] mask)` and `AssertMatchesAsync(byte[] screenshot, string snapshotName)`. Its contract:
 
-- baselines are per OS (`Snapshots\{name}.{windows|linux|macos}.png`), because fonts render differently on each;
+- each snapshot has one baseline, `Snapshots\{name}.linux.png`, rendered by the container's browser wherever the tests run (Step 3). Never keep per-OS baselines: they double every approval and drift apart;
 - baselines live in the source tree, found with `[CallerFilePath]`, so approving one is a normal reviewed change;
 - a pixel matches when each of its channels is within 2 levels of the baseline's: Chromium's anti-aliasing of rounded corners and scaled images varies by a level or so between runs of the same page, while a real change to text, layout or colour moves channels much further. Don't raise the tolerance to hide a difference;
 - on a size difference both images are padded, not resized, before diffing, so the change stays visible;
@@ -187,35 +189,20 @@ The axe package needs no helper here; the accessibility gate (serious and critic
 
 Add one test proving the wiring, using the Docker-gated attribute: load the home page, assert a 200 response and a visible landmark or title. Leave accessibility, visual and journey tests to the generate skills.
 
-## Step 6 -- Install browsers locally
+## Step 6 -- Document the local setup
 
-After the first build:
-
-```powershell
-pwsh Test\IndyRecords.Web.Browser.Test\bin\Debug\<tfm>\playwright.ps1 install chromium
-```
-
-Document this, the front-end build, and Docker in the test README.
+No browser is installed on the host: the first run pulls Playwright's image (several GB) and starts it with Docker, and the container fetches `playwright-core` from the npm registry. Document this, the front-end build, Docker, and how to upgrade the image with the `Microsoft.Playwright` package in the test README.
 
 ## Step 7 -- Add the CI steps
 
 The pipeline must, in order:
 
-1. Run on Linux agents with Docker (container tests and Linux baselines need them).
+1. Run on agents with Docker that runs Linux containers (the host's database containers and the browser container need it).
 2. Build the front-end assets and the solution, including the browser test project.
-3. Install the browsers with the first `playwright.ps1` found under a test project's `bin\<Configuration>` folder, adding `--with-deps` on Linux because hosted agents lack the browsers' system libraries:
+3. Run `dotnet test` for each `*.Test.csproj`. The browser tests start the same pinned browser container on the agent as they do locally; the pipeline installs no browser. If a shared template installs Playwright browsers on the agent, turn that step off for the repo (for example an empty browser list parameter) rather than leaving an unused install.
+4. On failure, publish each test project's `bin\**\TestResults` and `bin\**\visual-artifacts` files as a `test-artifacts` artifact (excluding TRX and coverage files, published separately).
 
-```powershell
-$installArguments = @('install')
-if ($IsLinux) { $installArguments += '--with-deps' }
-& $playwrightScript.FullName @installArguments chromium
-if ($LASTEXITCODE -ne 0) { throw "Playwright browser install failed with exit code $LASTEXITCODE." }
-```
-
-4. Run `dotnet test` for each `*.Test.csproj`.
-5. On failure, publish each test project's `bin\**\TestResults` and `bin\**\visual-artifacts` files as a `test-artifacts` artifact (excluding TRX and coverage files, published separately).
-
-Approve a Linux baseline from that artifact: download it, review the received image and diff, then copy the image to `Visual\Snapshots\<name>.linux.png` and commit it. Do not create Linux baselines from WSL or a local container; the agent's fonts are what CI compares against.
+Approve baselines from a local run: it renders what CI does. A CI failure's received images, in that artifact, are the same images and can be reviewed and approved the same way. Never approve a baseline from a browser launched outside the container (a local Chromium, WSL, the agent itself).
 
 If the pipeline templates are generated by a shared tool, change the template at its source as well and tell the user.
 
@@ -224,6 +211,7 @@ If the pipeline templates are generated by a shared tool, change the template at
 - The browser reaches only the test site and the off-host hosts the user chose to keep; the route is an allowlist, and every other off-host request is aborted. Ask before blocking or allowing a host.
 - Never name the Kestrel switch `UseKestrel`, and never mix the built-in `UseKestrel()` with a `CreateHost` override.
 - Never auto-create or auto-update a visual baseline.
+- Never launch the tests' browser on the host; connect to the pinned container image. Upgrade the image together with the `Microsoft.Playwright` package, and review every baseline the new image changes.
 - Keep the browser host in its own test project when the app can host only once per process.
 - Keep Kestrel on `127.0.0.1` with a dynamic port; never a fixed port.
 - Paths and snapshot names are case-sensitive on Linux CI; keep them lowercase and exact.
@@ -232,7 +220,6 @@ If the pipeline templates are generated by a shared tool, change the template at
 
 ```powershell
 dotnet build "<BrowserTestProject>"
-pwsh "<BrowserTestProject>\bin\Debug\<tfm>\playwright.ps1" install chromium
 dotnet test "<BrowserTestProject>" --no-build
 ```
 
@@ -249,6 +236,7 @@ Before finishing, read `.ai-shared\bundles\umbrella\analyzer-compatibility.md` a
 ## References
 
 - `references\kestrel-factory.md`
+- `references\remote-browser.md`
 - `references\viewports.md`
 - `references\visual-snapshot.md`
 
@@ -259,8 +247,9 @@ Report:
 - how Kestrel mode was added (built-in or `CreateHost` override) and the members exposed;
 - the browser test project, packages and versions, assembly fixture and re-declared collections;
 - the PageTest base, its context settings and the off-host allowlist (hosts and URL prefixes);
+- the browser container image, its pinned tag and digest, and the Playwright version it matches;
 - the widths in `Viewports` and where each comes from;
 - the site-wide header and footer decision, and where the browser host seeds them;
 - the visual helper path and baseline folder;
-- CI changes (browser install, artifacts) and anything changed in a generated template;
+- CI changes (artifacts, any agent browser install turned off) and anything changed in a generated template;
 - validation results.

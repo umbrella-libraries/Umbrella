@@ -1,6 +1,6 @@
 # Viewports helper
 
-Put this in the browser test project's shared folder, for example `Shared\Viewports.cs`, with the widths found in Preflight step 8. One width per band of widths the layout changes at; the names are the baselines' second segment (`track-listing-page.phone.windows.png`).
+Put this in the browser test project's shared folder, for example `Shared\Viewports.cs`, with the widths found in Preflight step 8. One width per band of widths the layout changes at; the names are the baselines' second segment (`track-listing-page.phone.linux.png`).
 
 ```csharp
 using Microsoft.Playwright;
