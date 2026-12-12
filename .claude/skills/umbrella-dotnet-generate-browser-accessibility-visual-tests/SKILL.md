@@ -15,8 +15,8 @@ Check the setup exists before writing anything. Look for:
 
 1. A runnable test project referencing `Microsoft.Playwright.Xunit.v3` and `Deque.AxeCore.Playwright`.
 2. A factory serving the site with Kestrel on a loopback port (it exposes a server address, usually derived from the repo's `UmbrellaWebApplicationFactory<TProgram>`-based factory), registered as an assembly fixture.
-3. An abstract class deriving from Playwright's `PageTest` that sets fixed context options (base URL, viewport, device scale factor, locale, time zone, reduced motion) and aborts off-host requests except to an allowlist of hosts the user chose to keep.
-4. A visual snapshot helper that compares a screenshot with a per-OS baseline, within a small per-channel tolerance, and writes received, expected and diff images to an artifacts folder, with a `CaptureFullPageAsync` that crops full-page screenshots to the window's width.
+3. An abstract class deriving from Playwright's `PageTest` that sets fixed context options (base URL, viewport, device scale factor, locale, time zone, reduced motion) and aborts off-host requests except to an allowlist of hosts the user chose to keep, and connects to a browser in Playwright's pinned Linux container image (`ConnectOptionsAsync`) rather than launching one on the host.
+4. A visual snapshot helper that compares a screenshot with its one baseline (`<name>.linux.png`, rendered in the container), within a small per-channel tolerance, and writes received, expected and diff images to an artifacts folder, with a `CaptureFullPageAsync` that crops full-page screenshots to the window's width.
 5. A `Viewports` helper with the widths the layout changes at (`umbrella-dotnet-scaffold-browser-test-host`, `references/viewports.md`). If it or `CaptureFullPageAsync` is missing, add them from that skill's references before writing tests.
 6. In **baseline mode** (Step 4), an accessibility baseline helper beside it. If the user chooses baseline mode and it is missing, create it from `references/accessibility-baseline.md`.
 
@@ -163,7 +163,7 @@ public async Task TrackListingPage_MatchesVisualBaseline(string viewport)
 
 Rules:
 
-- Use a kebab-case snapshot name unique in the project, followed by the width's name. The helper appends the platform (`track-listing-page.phone.windows.png`, `track-listing-page.phone.linux.png`).
+- Use a kebab-case snapshot name unique in the project, followed by the width's name. The helper appends the platform the container renders on (`track-listing-page.phone.linux.png`).
 - Take a baseline at every width in `Viewports.All`: layouts change at each breakpoint, and a defect often shows at one width only.
 - Mask by the narrowest locator that covers the dynamic content; never mask the whole page or large layout regions. Mask embedded third-party frames whose content the tests can't control (a marketing form's iframe) too.
 - Rely on the base class's fixed scale factor, locale, time zone and reduced motion, and take widths only from `Viewports`. Do not set them per test otherwise.
@@ -179,14 +179,14 @@ Approval workflow, to describe to the user rather than perform silently:
 
 1. Review the received image against the expected image and the diff. Confirm every difference is intended.
 2. Copy the received image over the baseline in the source tree (for example `Visual\Snapshots\<name>.<platform>.png`) and commit it as a normal, reviewed change.
-3. Each OS has its own baseline, because fonts render differently. The local baseline (`windows` or `macos`) comes from a local run.
-4. The `linux` baseline is the one CI checks. Take it from the CI run's published test artifacts (for example `test-artifacts`), not from WSL or a local container, because the agent's fonts are what CI compares against. Push the test, let CI fail, download the artifact, review, then copy.
+3. There is one baseline per snapshot, and a local run renders exactly what CI does, because the browser runs in the same pinned container image on both. Approve from the local run; don't push to let CI generate it. A CI failure's received images (for example in the `test-artifacts` artifact) are the same images and are approved the same way.
+4. If a received image comes from a browser launched outside the container (the setup predates it, or someone ran a local Chromium), don't approve it: fix the setup first (`umbrella-dotnet-scaffold-browser-test-host`, `references/remote-browser.md`).
 
 Do not copy a received image you have not looked at, and do not commit a baseline of an error page.
 
 ### Reviewing a shared change
 
-A change to something every page shows (the header, the footer, a shared stylesheet, the browser version) changes most baselines at once. Review it as a whole, then in detail:
+A change to something every page shows (the header, the footer, a shared stylesheet, the browser container image) changes most baselines at once. Review it as a whole, then in detail:
 
 - Run the whole suite once to collect every received file, and confirm only baseline tests failed.
 - For screenshots, compare each pair with a script that finds the vertical offset at which the old image's rows reappear in the new one, so you can see which band changed. Then look at pairs yourself at every width, including those whose rows matched least (a background gradient that stretches with the page defeats row matching), and confirm the page bodies are unchanged.
@@ -194,7 +194,7 @@ A change to something every page shows (the header, the footer, a shared stylesh
 - Axe reports colour contrast it can't measure (text over an image or gradient, or under an overlapping element) as incomplete. Moving an overlapping element, such as a sticky header, can turn those into violations that were always there. Approve them as existing defects, and say so in the report.
 - Log any new defect the change shows in the known-issues backlog before approving.
 
-Accessibility baselines (baseline mode) follow the same review: compare `<name>.<viewport>.received.json` with the baseline, confirm each added entry is existing behaviour and each removed one is really fixed, then copy it to `Accessibility\Baselines\<name>.json`. They aren't per OS, so a local run is enough.
+Accessibility baselines (baseline mode) follow the same review: compare `<name>.<viewport>.received.json` with the baseline, confirm each added entry is existing behaviour and each removed one is really fixed, then copy it to `Accessibility\Baselines\<name>.json`. A local run is enough.
 
 ## Covering many page types
 

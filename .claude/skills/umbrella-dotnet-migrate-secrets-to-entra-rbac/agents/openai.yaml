@@ -1,0 +1,4 @@
+interface:
+  display_name: "Migrate Secrets to Entra ID and RBAC"
+  short_description: "Umbrella workflow for Migrate Secrets to Entra ID and RBAC"
+  default_prompt: "Use $umbrella-dotnet-migrate-secrets-to-entra-rbac to apply the Migrate Secrets to Entra ID and RBAC workflow to this solution."

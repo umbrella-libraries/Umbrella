@@ -86,18 +86,6 @@ stages:
         customCommand: run build-release
 
     - task: UseDotNet@2
-      displayName: Install .NET 8 SDK
-      inputs:
-        packageType: sdk
-        version: 8.x
-
-    - task: UseDotNet@2
-      displayName: Install .NET 9 SDK
-      inputs:
-        packageType: sdk
-        version: 9.x
-
-    - task: UseDotNet@2
       displayName: Install .NET 10 SDK
       inputs:
         packageType: sdk
@@ -160,7 +148,10 @@ stages:
 
             $testFilterArguments = @()
             if ($testProject.Name -eq 'Umbrella.AspNetCore.WebUtilities.Test.csproj') {
-              $testFilterArguments = @('--filter-not-method', '*ConcreteControllers_ControlAuthorization_AndStreamToAzurite')
+              $testFilterArguments = @(
+                '--filter-not-method', '*ConcreteControllers_ControlAuthorization_AndStreamToAzurite'
+                '--filter-not-method', 'Umbrella.AspNetCore.WebUtilities.Test.Extensions.IDataProtectionBuilderExtensionsTest.*'
+              )
             }
 
             & dotnet test `
@@ -277,7 +268,10 @@ stages:
 
             $testFilterArguments = @()
             if ($testProject.EndsWith('Umbrella.AspNetCore.WebUtilities.Test.csproj')) {
-              $testFilterArguments = @('--filter-method', '*ConcreteControllers_ControlAuthorization_AndStreamToAzurite')
+              $testFilterArguments = @(
+                '--filter-method', '*ConcreteControllers_ControlAuthorization_AndStreamToAzurite'
+                '--filter-method', 'Umbrella.AspNetCore.WebUtilities.Test.Extensions.IDataProtectionBuilderExtensionsTest.*'
+              )
             }
 
             & dotnet test `

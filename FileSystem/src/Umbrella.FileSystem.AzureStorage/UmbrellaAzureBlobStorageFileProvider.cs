@@ -240,10 +240,47 @@ public class UmbrellaAzureBlobStorageFileProvider<TOptions> : UmbrellaFileStorag
 	{
 		base.InitializeOptions(options);
 
-		ServiceClient = new BlobServiceClient(Options.StorageConnectionString);
+		ServiceClient = CreateServiceClient(Options);
 
 		if (Options.CacheContainerResolutions)
 			ContainerResolutionCache = new ConcurrentDictionary<string, bool>();
+	}
+
+	/// <summary>
+	/// Creates the <see cref="BlobServiceClient"/> used by this provider from the specified <paramref name="options"/>.
+	/// </summary>
+	/// <remarks>
+	/// Uses <see cref="UmbrellaAzureBlobStorageFileProviderOptions.StorageServiceClient"/> when it is set, otherwise a client for
+	/// <see cref="UmbrellaAzureBlobStorageFileProviderOptions.StorageServiceUri"/> that authenticates with
+	/// <see cref="UmbrellaAzureBlobStorageFileProviderOptions.StorageCredential"/>, otherwise a client for
+	/// <see cref="UmbrellaAzureBlobStorageFileProviderOptions.StorageConnectionString"/>.
+	/// Override this to configure the client in another way.
+	/// </remarks>
+	/// <param name="options">The options.</param>
+	/// <returns>The <see cref="BlobServiceClient"/>.</returns>
+	/// <exception cref="ArgumentException">
+	/// Thrown if <see cref="UmbrellaAzureBlobStorageFileProviderOptions.StorageServiceUri"/> is set without
+	/// <see cref="UmbrellaAzureBlobStorageFileProviderOptions.StorageCredential"/>, or if no way of reaching the storage account is set.
+	/// </exception>
+	protected virtual BlobServiceClient CreateServiceClient(TOptions options)
+	{
+		Guard.IsNotNull(options);
+
+		if (options.StorageServiceClient is not null)
+			return options.StorageServiceClient;
+
+		if (options.StorageServiceUri is not null)
+		{
+			if (options.StorageCredential is null)
+				ThrowHelper.ThrowArgumentException(nameof(options), $"{nameof(options.StorageCredential)} must be set when {nameof(options.StorageServiceUri)} is set.");
+
+			return new BlobServiceClient(options.StorageServiceUri, options.StorageCredential);
+		}
+
+		if (string.IsNullOrWhiteSpace(options.StorageConnectionString))
+			ThrowHelper.ThrowArgumentException(nameof(options), $"One of {nameof(options.StorageConnectionString)}, {nameof(options.StorageServiceUri)} or {nameof(options.StorageServiceClient)} must be set.");
+
+		return new BlobServiceClient(options.StorageConnectionString);
 	}
 
 	/// <inheritdoc />

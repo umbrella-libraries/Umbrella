@@ -4,17 +4,12 @@
 		<SingleProject>true</SingleProject>
 		<OutputType>Library</OutputType>
 		<EnableDefaultMauiItems>False</EnableDefaultMauiItems>
-		<TargetFrameworks>net9.0;net10.0;net11.0</TargetFrameworks>
+		<TargetFrameworks>net10.0;net11.0</TargetFrameworks>
 	</PropertyGroup>
 	<PropertyGroup>
 		<PackageId>Umbrella.Maui</PackageId>
 		<Description>This package contains various utilities and controls for use with .NET Maui projects.</Description>
 	</PropertyGroup>
-	<ItemGroup Condition="'$(TargetFramework)' == 'net9.0'">
-		<PackageReference Include="CommunityToolkit.Maui" />
-		<PackageReference Include="Microsoft.Maui.Controls" />
-		<PackageReference Include="Microsoft.Maui.Controls.Compatibility" />
-	</ItemGroup>
 	<ItemGroup Condition="('$(TargetFramework)' == 'net10.0' Or '$(TargetFramework)' == 'net11.0')">
 		<PackageReference Include="CommunityToolkit.Maui" />
 		<PackageReference Include="Microsoft.Maui.Controls" />
