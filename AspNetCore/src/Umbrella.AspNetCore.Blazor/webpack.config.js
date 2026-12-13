@@ -3,8 +3,7 @@ const paths = require("./webpack.paths");
 const webpack = require("webpack");
 const MiniCssExtractPlugin = require("mini-css-extract-plugin");
 const BundleAnalyzerPlugin = require("webpack-bundle-analyzer").BundleAnalyzerPlugin;
-const TerserJsPlugin = require("terser-webpack-plugin");
-const CssMinimizerWebpackPlugin = require("css-minimizer-webpack-plugin");
+const MinimizerPlugin = require("terser-webpack-plugin");
 const autoprefixer = require('autoprefixer');
 
 module.exports = async (env, argv) =>
@@ -24,6 +23,7 @@ module.exports = async (env, argv) =>
 
 	return [{
 		mode: isDevMode ? "development" : "production",
+		experiments: { typescript: true },
 		cache: isDevMode ? { type: "filesystem" } : false,
 		devtool,
 		performance: isDevMode ? false : {
@@ -50,12 +50,6 @@ module.exports = async (env, argv) =>
 		},
 		module: {
 			rules: [
-				{
-					test: /\.ts$/,
-					exclude: /(node_modules|bower_components)/,
-					// TypeScript 7 checks the project before bundling. ts-loader needs the TypeScript 6 API for emission.
-					use: { loader: "ts-loader", options: { transpileOnly: true } }
-				},
 				{
 					test: /\.(css|scss)$/,
 					use: [MiniCssExtractPlugin.loader,
@@ -89,9 +83,9 @@ module.exports = async (env, argv) =>
 		optimization: {
 			minimize: !isDevMode,
 			minimizer: [
-				new TerserJsPlugin({
+				new MinimizerPlugin({
 					parallel: true,
-					terserOptions: {
+					minimizerOptions: {
 						ecma: 2016,
 						compress: {
 							passes: 2
@@ -103,12 +97,13 @@ module.exports = async (env, argv) =>
 					},
 					extractComments: false
 				}),
-				new CssMinimizerWebpackPlugin({
-					minimizerOptions: {
-						discardComments: { removeAll: true },
-					}
+				new MinimizerPlugin({
+					test: /\.css(\?.*)?$/i,
+					// Keep the plugin's JavaScript options (ecma and module) out of cssnano.
+					parallel: false,
+					minify: (input, map) => MinimizerPlugin.cssnanoMinify(input, map, {})
 				})
-			].filter(x => x)
+			]
 		},
 		plugins: [
 			new MiniCssExtractPlugin({

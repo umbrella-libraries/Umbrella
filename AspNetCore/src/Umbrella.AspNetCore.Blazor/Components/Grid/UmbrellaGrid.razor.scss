@@ -123,7 +123,7 @@
 		{
 			&--#{$i}
 			{
-				width: unquote(#{$i}) + unquote("%");
+				width: $i * 1%;
 			}
 		}
 	}

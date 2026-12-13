@@ -23,15 +23,15 @@
   },
   "dependencies": {
     "@eslint/js": "^10.0.1",
-    "@stylistic/eslint-plugin": "^5.10.0",
-    "typescript-eslint": "^8.71.0"
+    "@stylistic/eslint-plugin": "^6.1.0",
+    "typescript-eslint": "^8.75.0"
   },
   "peerDependencies": {
     "eslint": "^10.12.0",
     "typescript": ">=4.8.4 <6.1.0"
   },
   "devDependencies": {
-    "eslint": "^10.12.0",
+    "eslint": "^10.17.0",
     "typescript": "npm:@typescript/typescript6@6.0.2"
   }
 }

@@ -106,14 +106,21 @@ export class BrowserEventAggregator
  */
 class BrowserEventSubscription
 {
+	public readonly id: string;
+	public readonly eventName: string;
+	private readonly dotNetObjectReference: DotNetObjectReference;
+
 	/**
 	 * Creates a new browser event subscription.
 	 * @param id A unique subscription identifier.
 	 * @param eventName The browser event name associated with this subscription.
 	 * @param dotNetObjectReference The .NET object reference used for publishing event callbacks.
 	 */
-	constructor(public id: string, public eventName: string, private dotNetObjectReference: DotNetObjectReference)
+	constructor(id: string, eventName: string, dotNetObjectReference: DotNetObjectReference)
 	{
+		this.id = id;
+		this.eventName = eventName;
+		this.dotNetObjectReference = dotNetObjectReference;
 	}
 
 	/**

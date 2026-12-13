@@ -9,11 +9,13 @@ npm run build
 npm run build-release
 ```
 
-TypeScript 7.0.2 is installed as `@typescript/native` through an npm alias. It provides `tsc` and checks the complete project, including frontend tests. Gulp runs this check before linting and bundling in development, release, and analysis builds; a compiler error stops the build.
+TypeScript 7.0.2 is installed as `typescript7` through an npm alias. The name avoids a conflict with the optional `@typescript/native` peer that `typescript-eslint` reserves for its experimental TypeScript 7.1 backend.
 
-Type-aware ESLint and `ts-loader` still require the TypeScript 6 compiler API. The `typescript` dependency therefore aliases Microsoft's `@typescript/typescript6` compatibility package. It provides that API and a separate `tsc6` executable. Webpack uses `ts-loader` only to transpile after the TypeScript 7 check succeeds. MSBuild compilation remains blocked so npm owns the JavaScript assets.
+Use `npm run typecheck` to check the complete project, including frontend tests. The Gulp task resolves the TypeScript 7 compiler explicitly because a bare `tsc` can select TypeScript 6 after a clean install. Development, release and analysis builds run the same check before linting and bundling. A compiler error stops the build.
 
-This follows [Microsoft's guidance for running TypeScript 7 alongside API-based tools](https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/#running-side-by-side-with-typescript-60). Keep both aliases until the loader and lint packages support the TypeScript 7 API.
+Webpack uses [native TypeScript support](https://webpack.js.org/configuration/experiments/#experimentstypescript) to strip types during bundling. The `erasableSyntaxOnly` setting makes the compiler flag unsupported syntax such as enums and constructor parameter properties. Use explicit fields and assignments in constructors. MSBuild compilation remains blocked so npm owns the JavaScript assets.
+
+Type-aware ESLint still requires the TypeScript 6 compiler API. The `typescript` dependency aliases Microsoft's `@typescript/typescript6` compatibility package for linting. Keep both aliases until `typescript-eslint` can run on TypeScript 7 alone, following [Microsoft's guidance for running TypeScript 7 alongside API-based tools](https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/#running-side-by-side-with-typescript-60).
 
 The shared lint rules live in `Tools/src/Umbrella.ESLint.Config` and are linked by NPM workspaces. Edits take effect on the next lint/build run without publishing. Local overrides belong in this project's `eslint.config.js`. See the shared package README for external consumption and release instructions.
 

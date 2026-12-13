@@ -46,8 +46,8 @@ function createWebpackTask(options = {})
 
 function typecheckTask()
 {
-	// TypeScript 7 owns type checking; API-based tools use the TypeScript 6 compatibility package.
-	const compilerPath = path.join(path.dirname(require.resolve("@typescript/native/package.json")), "bin", "tsc");
+	// Use TypeScript 7 for type checking. ESLint still needs the TypeScript 6 API.
+	const compilerPath = path.join(path.dirname(require.resolve("typescript7/package.json")), "bin", "tsc");
 
 	return new Promise((resolve, reject) =>
 	{

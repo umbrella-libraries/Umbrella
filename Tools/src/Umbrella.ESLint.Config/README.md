@@ -22,7 +22,9 @@ npm install --save-dev eslint@^10.12.0 typescript@npm:@typescript/typescript6@6.
 
 Use an explicit published version for controlled upgrades. The `next` tag contains
 prereleases; stable releases use `latest`. TypeScript 7 users still need the TypeScript 6
-API compatibility alias shown above for linting; their compiler can remain separately installed.
+API compatibility alias shown above for linting. For TypeScript 7.0.2, install the compiler
+separately with `npm install --save-dev typescript7@npm:typescript@7.0.2`. The alias
+`@typescript/native` conflicts with the optional TypeScript 7.1 peer in `typescript-eslint`.
 
 Place this `eslint.config.cjs` beside your `package.json` and `tsconfig.json`:
 

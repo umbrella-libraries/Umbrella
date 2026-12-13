@@ -22,6 +22,6 @@
     "test:eslint-package": "node --test Tools/test/Umbrella.ESLint.Config.Test/package.test.cjs"
   },
   "devDependencies": {
-    "semver": "7.7.3"
+    "semver": "7.8.6"
   }
 }

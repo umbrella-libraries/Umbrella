@@ -20,6 +20,7 @@
 		"noFallthroughCasesInSwitch": true,
 
 		// Transpilation Options
+		"erasableSyntaxOnly": true,
 		"moduleResolution": "Bundler",
 		"module": "ESNext",
 		"noEmitOnError": true,
