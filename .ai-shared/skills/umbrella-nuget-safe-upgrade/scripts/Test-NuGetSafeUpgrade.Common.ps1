@@ -350,6 +350,54 @@ function Get-NuGetUpgradeResolvedPackages {
     Assert-NuGetUpgradeTest -Condition ($nonTestInventory.ProjectReferences.Count -eq 0) -Message 'An explicit IsTestProject=false did not exclude the conditional reference.'
     Assert-NuGetUpgradeTest -Condition ($nonTestInventory.VersionDefinitions[0].ValidationReferences.Count -eq 0) -Message 'An unused central definition retained a null or excluded validation consumer.'
 
+    # Nested worktrees, nested repositories and tool folders must never be scanned or
+    # rewritten; folders whose names merely contain an excluded name still are.
+    $scanTestRoot = Join-Path -Path $testRoot -ChildPath 'scan-exclusions'
+    $scanProject = '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup><ItemGroup><PackageReference Include="Example.Package" /></ItemGroup></Project>'
+    $scanProps = '<Project><ItemGroup><PackageVersion Include="Example.Package" Version="1.0.0" /></ItemGroup></Project>'
+    $scanFixtures = [ordered]@{
+        'src\App' = $true
+        'src\objects\Lookalike.Tools' = $true
+        'src\App\bin\Debug' = $false
+        'src\App\obj' = $false
+        'session-worktree' = $false
+        'vendor\nested-repo' = $false
+        '.claude\worktrees\x' = $false
+        '.agents\tools' = $false
+        'node_modules\some-package' = $false
+    }
+    foreach ($fixtureDirectory in $scanFixtures.Keys) {
+        $fixturePath = Join-Path $scanTestRoot ($fixtureDirectory -replace '\\', [System.IO.Path]::DirectorySeparatorChar)
+        [System.IO.Directory]::CreateDirectory($fixturePath) | Out-Null
+        $fixtureProjectName = (Split-Path -Path $fixturePath -Leaf) + '.csproj'
+        [System.IO.File]::WriteAllText((Join-Path $fixturePath $fixtureProjectName), $scanProject, [System.Text.UTF8Encoding]::new($false))
+        if (-not $scanFixtures[$fixtureDirectory]) {
+            [System.IO.File]::WriteAllText((Join-Path $fixturePath 'Directory.Packages.props'), $scanProps, [System.Text.UTF8Encoding]::new($false))
+        }
+    }
+    # The root is itself a worktree checkout; a '.git' file only excludes directories below it.
+    [System.IO.File]::WriteAllText((Join-Path $scanTestRoot '.git'), 'gitdir: ../main/.git/worktrees/scan', [System.Text.UTF8Encoding]::new($false))
+    [System.IO.File]::WriteAllText((Join-Path $scanTestRoot 'Directory.Packages.props'), $scanProps, [System.Text.UTF8Encoding]::new($false))
+    $scanSeparator = [System.IO.Path]::DirectorySeparatorChar
+    # A linked worktree has a '.git' file; a nested repository has a '.git' folder. The
+    # '.claude', '.agents' and 'node_modules' fixtures have neither, so their names alone exclude them.
+    [System.IO.File]::WriteAllText((Join-Path $scanTestRoot ('session-worktree' + $scanSeparator + '.git')), 'gitdir: ../.git/worktrees/session-worktree', [System.Text.UTF8Encoding]::new($false))
+    [System.IO.Directory]::CreateDirectory((Join-Path $scanTestRoot ('vendor' + $scanSeparator + 'nested-repo' + $scanSeparator + '.git'))) | Out-Null
+    $expectedScanProjects = @(
+        (Join-Path $scanTestRoot ('src' + $scanSeparator + 'App' + $scanSeparator + 'App.csproj'))
+        (Join-Path $scanTestRoot ('src' + $scanSeparator + 'objects' + $scanSeparator + 'Lookalike.Tools' + $scanSeparator + 'Lookalike.Tools.csproj'))
+    ) | Sort-Object
+    $scannedProjects = @(Get-NuGetUpgradeRepositoryFiles -RepoRoot $scanTestRoot -Filter '*.csproj' | ForEach-Object FullName)
+    Assert-NuGetUpgradeTest -Condition (($scannedProjects -join '|') -eq ($expectedScanProjects -join '|')) -Message ('The project scan entered an excluded folder or missed a normal project: ' + ($scannedProjects -join ', '))
+    $scannedProps = @(Get-NuGetUpgradeRepositoryFiles -RepoRoot $scanTestRoot -Filter 'Directory.Packages.props' | ForEach-Object FullName)
+    Assert-NuGetUpgradeTest -Condition ($scannedProps.Count -eq 1 -and $scannedProps[0] -eq (Join-Path $scanTestRoot 'Directory.Packages.props')) -Message ('The props scan entered an excluded folder: ' + ($scannedProps -join ', '))
+
+    $scanInventory = Get-NuGetUpgradeInventory -RepoRoot $scanTestRoot
+    $scanInventoryProjects = @($scanInventory.ProjectReferences | ForEach-Object ProjectPath | Sort-Object -Unique)
+    Assert-NuGetUpgradeTest -Condition (($scanInventoryProjects -join '|') -eq ($expectedScanProjects -join '|')) -Message ('The inventory included a project from an excluded folder: ' + ($scanInventoryProjects -join ', '))
+    $scanInventoryFiles = @($scanInventory.VersionDefinitions | ForEach-Object FilePath | Sort-Object -Unique)
+    Assert-NuGetUpgradeTest -Condition ($scanInventoryFiles.Count -eq 1 -and $scanInventoryFiles[0] -eq (Join-Path $scanTestRoot 'Directory.Packages.props')) -Message ('The inventory would rewrite a file in an excluded folder: ' + ($scanInventoryFiles -join ', '))
+
     Write-Host 'NuGet safe-upgrade regression tests passed.'
 }
 finally {

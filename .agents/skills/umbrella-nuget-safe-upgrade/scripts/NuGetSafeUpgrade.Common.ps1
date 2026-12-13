@@ -53,6 +53,57 @@ function Resolve-NuGetUpgradeRelativePath {
     return [System.Uri]::UnescapeDataString($rootUri.MakeRelativeUri($pathUri).ToString()).Replace('/', '\')
 }
 
+# Directory names never scanned for package files. Matched against whole path
+# segments, so a folder such as 'robin' or 'objects' is still scanned.
+$script:NuGetUpgradeExcludedDirectoryNames = @('.git', '.claude', '.agents', 'node_modules', 'bin', 'obj')
+
+function Test-NuGetUpgradeDirectoryExcluded {
+    param(
+        [System.IO.DirectoryInfo]$Directory
+    )
+
+    if ($script:NuGetUpgradeExcludedDirectoryNames -contains $Directory.Name) {
+        return $true
+    }
+
+    # Symbolic links and junctions can point outside the repository or loop back into it.
+    if (($Directory.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) {
+        return $true
+    }
+
+    # A '.git' file (worktree or submodule) or folder (nested repository) marks a separate
+    # checkout, such as another session's worktree, which this run must never touch.
+    return (Test-Path -LiteralPath (Join-Path -Path $Directory.FullName -ChildPath '.git'))
+}
+
+function Get-NuGetUpgradeRepositoryFiles {
+    param(
+        [string]$RepoRoot,
+        [string]$Filter
+    )
+
+    # Walk the tree directory by directory so excluded folders are pruned, not
+    # enumerated and filtered afterwards. Names are compared per segment, so the
+    # walk behaves the same with Windows and Unix path separators.
+    $files = New-Object System.Collections.Generic.List[System.IO.FileInfo]
+    $pending = New-Object System.Collections.Generic.Stack[System.IO.DirectoryInfo]
+    $pending.Push((Get-Item -LiteralPath $RepoRoot))
+
+    while ($pending.Count -gt 0) {
+        $directory = $pending.Pop()
+        foreach ($file in @(Get-ChildItem -LiteralPath $directory.FullName -Filter $Filter -File -ErrorAction SilentlyContinue)) {
+            $files.Add($file)
+        }
+        foreach ($child in @(Get-ChildItem -LiteralPath $directory.FullName -Directory -ErrorAction SilentlyContinue)) {
+            if (-not (Test-NuGetUpgradeDirectoryExcluded -Directory $child)) {
+                $pending.Push($child)
+            }
+        }
+    }
+
+    return @($files | Sort-Object -Property FullName)
+}
+
 function Get-NuGetUpgradeSolutionPath {
     param(
         [string]$RepoRoot,
@@ -361,8 +412,7 @@ function Get-NuGetUpgradeProjectReferences {
         [string]$RepoRoot
     )
 
-    $projects = Get-ChildItem -Path $RepoRoot -Recurse -Filter *.csproj -File |
-        Where-Object { $_.FullName -notmatch '\\(bin|obj)\\' }
+    $projects = Get-NuGetUpgradeRepositoryFiles -RepoRoot $RepoRoot -Filter '*.csproj'
 
     $results = New-Object System.Collections.Generic.List[object]
     $centralPropsCache = @{}
@@ -495,8 +545,7 @@ function Get-NuGetUpgradeVersionDefinitions {
         })
     }
 
-    $propsFiles = Get-ChildItem -Path $RepoRoot -Recurse -Filter Directory.Packages.props -File |
-        Where-Object { $_.FullName -notmatch '\\(bin|obj)\\' }
+    $propsFiles = Get-NuGetUpgradeRepositoryFiles -RepoRoot $RepoRoot -Filter 'Directory.Packages.props'
 
     foreach ($propsFile in $propsFiles) {
         [xml]$propsXml = Get-Content -Path $propsFile.FullName -Raw -ErrorAction Stop

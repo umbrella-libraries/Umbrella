@@ -120,6 +120,7 @@ powershell -ExecutionPolicy Bypass -File .agents\skills\umbrella-nuget-safe-upgr
 ## Safety rules
 
 - Never ignore `nuget-upgrade-exclusions.json`.
+- The scripts never scan, restore or rewrite files in nested git worktrees or repositories (any subdirectory with its own `.git` file or folder, such as other sessions' `.claude\worktrees\<name>`) or in `.git`, `.claude`, `.agents`, `node_modules`, `bin` and `obj` folders; upgrade each worktree by running from its own root.
 - Never flatten framework-specific versions into a single package version.
 - Never keep a candidate that fails restore.
 - Review newly introduced NuGet audit warnings, including dependencies of fallback candidates. Keep a vulnerable fallback blocked unless a compatible patched dependency set has been validated.
