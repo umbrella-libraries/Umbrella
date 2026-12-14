@@ -106,6 +106,17 @@ foreach ($definition in $definitions) {
         continue
     }
 
+    $unsupportedVersionReason = Get-NuGetUpgradeUnsupportedVersionReason -Version $definition.CurrentVersion
+    if ($null -ne $unsupportedVersionReason) {
+        $report.skipped.Add([pscustomobject]@{
+            packageId = $definition.PackageId
+            currentVersion = $definition.CurrentVersion
+            file = $definition.RelativePath
+            reason = $unsupportedVersionReason
+        })
+        continue
+    }
+
     $currentInfo = ConvertTo-NuGetUpgradeVersionInfo -Version $definition.CurrentVersion
     $availableVersions = @(
         Get-NuGetUpgradeAvailableVersions -PackageId $definition.PackageId -RepoRoot $RepoRoot |

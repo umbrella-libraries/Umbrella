@@ -398,6 +398,70 @@ function Get-NuGetUpgradeResolvedPackages {
     $scanInventoryFiles = @($scanInventory.VersionDefinitions | ForEach-Object FilePath | Sort-Object -Unique)
     Assert-NuGetUpgradeTest -Condition ($scanInventoryFiles.Count -eq 1 -and $scanInventoryFiles[0] -eq (Join-Path $scanTestRoot 'Directory.Packages.props')) -Message ('The inventory would rewrite a file in an excluded folder: ' + ($scanInventoryFiles -join ', '))
 
+    # Versions the script cannot parse (MSBuild properties, ranges, floating versions) are
+    # skipped with a reason before parsing, so the rest of the run still goes ahead.
+    foreach ($plainVersion in @('1', '1.0', '1.0.0', '10.0.5.1', '3.0.0-preview.1')) {
+        Assert-NuGetUpgradeTest -Condition ($null -eq (Get-NuGetUpgradeUnsupportedVersionReason -Version $plainVersion)) -Message "The plain version $plainVersion was treated as unsupported."
+    }
+    $propertyTestRoot = Join-Path -Path $testRoot -ChildPath 'property-versions'
+    $propertySeparator = [System.IO.Path]::DirectorySeparatorChar
+    foreach ($propertyDirectory in @('build', ('src' + $propertySeparator + 'Property'), ('src' + $propertySeparator + 'Literal'))) {
+        [System.IO.Directory]::CreateDirectory((Join-Path $propertyTestRoot $propertyDirectory)) | Out-Null
+    }
+    Copy-Item -LiteralPath (Join-Path $workflowTestRoot 'Invoke-NuGetSafeUpgrade.ps1') -Destination $propertyTestRoot
+    Copy-Item -LiteralPath (Join-Path $workflowTestRoot 'NuGetSafeUpgrade.Common.ps1') -Destination $propertyTestRoot
+    [System.IO.File]::WriteAllText((Join-Path $propertyTestRoot 'Property.sln'), '', [System.Text.UTF8Encoding]::new($false))
+    [System.IO.File]::WriteAllText((Join-Path $propertyTestRoot 'nuget-upgrade-exclusions.json'), '{"packages":[{"id":"IndyRecords.Cms.Excluded","reason":"Pinned with the CMS."}],"patterns":[],"frameworkCoupledFamilies":["Unrelated."],"options":{"allowPrerelease":false}}', [System.Text.UTF8Encoding]::new($false))
+    [System.IO.File]::WriteAllText((Join-Path $propertyTestRoot ('build' + $propertySeparator + 'DependencyVersions.props')), '<Project><PropertyGroup><CmsCoreVersionCommon>12.0.0</CmsCoreVersionCommon><CmsUiVersionCommon>12.0.0</CmsUiVersionCommon><CmsMajor>12</CmsMajor></PropertyGroup></Project>', [System.Text.UTF8Encoding]::new($false))
+    [System.IO.File]::WriteAllText((Join-Path $propertyTestRoot 'Directory.Build.props'), '<Project><Import Project="$(MSBuildThisFileDirectory)build/DependencyVersions.props" /></Project>', [System.Text.UTF8Encoding]::new($false))
+    [System.IO.File]::WriteAllText((Join-Path $propertyTestRoot 'Directory.Packages.props'), '<Project><ItemGroup><PackageVersion Include="IndyRecords.Cms.Ui" Version="$(CmsUiVersionCommon)" /></ItemGroup></Project>', [System.Text.UTF8Encoding]::new($false))
+    $propertyProjectPath = Join-Path $propertyTestRoot ('src' + $propertySeparator + 'Property' + $propertySeparator + 'Property.csproj')
+    $propertyProjectContent = @'
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="IndyRecords.Cms.Core" Version="$(CmsCoreVersionCommon)" />
+    <PackageReference Include="IndyRecords.Cms.Composite" Version="$(CmsMajor).$(CmsMinor).0" />
+    <PackageReference Include="IndyRecords.Cms.Excluded" Version="$(CmsUiVersionCommon)" />
+    <PackageReference Include="IndyRecords.Ranged" Version="[1.0,2.0)" />
+    <PackageReference Include="IndyRecords.Floating" Version="1.*" />
+  </ItemGroup>
+</Project>
+'@
+    [System.IO.File]::WriteAllText($propertyProjectPath, $propertyProjectContent, [System.Text.UTF8Encoding]::new($false))
+    $literalProjectDirectory = Join-Path $propertyTestRoot ('src' + $propertySeparator + 'Literal')
+    $literalProjectPath = Join-Path $literalProjectDirectory 'Literal.csproj'
+    $literalProjectContent = '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup><ItemGroup><PackageReference Include="Example.Literal" Version="1.0.0" /></ItemGroup></Project>'
+    [System.IO.File]::WriteAllText($literalProjectPath, $literalProjectContent, [System.Text.UTF8Encoding]::new($false))
+    [System.IO.File]::WriteAllText((Join-Path $literalProjectDirectory 'resolved-version.txt'), '10.0.5', [System.Text.UTF8Encoding]::new($false))
+
+    $propertyInventory = Get-NuGetUpgradeInventory -RepoRoot $propertyTestRoot
+    $literalDefinition = @($propertyInventory.VersionDefinitions | Where-Object PackageId -eq 'Example.Literal')
+    Assert-NuGetUpgradeTest -Condition ($literalDefinition.Count -eq 1 -and $literalDefinition[0].CurrentVersion -eq '1.0.0' -and $literalDefinition[0].ValidationReferences[0].ProjectName -eq 'Literal') -Message 'The literal version next to property versions was not inventoried.'
+
+    $propertyReportPath = Join-Path $propertyTestRoot 'report.json'
+    $propertyOutput = & $testPowerShellPath -NoProfile -ExecutionPolicy Bypass -File (Join-Path $propertyTestRoot 'Invoke-NuGetSafeUpgrade.ps1') -Mode Analyze -RepoRoot $propertyTestRoot -ReportPath $propertyReportPath 2>&1
+    Assert-NuGetUpgradeTest -Condition ($LASTEXITCODE -eq 0) -Message ('A property version aborted the run: ' + ($propertyOutput -join [Environment]::NewLine))
+    $propertyReport = Read-NuGetUpgradeJsonFile -Path $propertyReportPath
+    $expectedSkips = [ordered]@{
+        'IndyRecords.Cms.Core' = 'Version is set by the MSBuild property $(CmsCoreVersionCommon); update that property by hand.'
+        'IndyRecords.Cms.Ui' = 'Version is set by the MSBuild property $(CmsUiVersionCommon); update that property by hand.'
+        'IndyRecords.Cms.Composite' = "Version '`$(CmsMajor).`$(CmsMinor).0' is set by the MSBuild properties `$(CmsMajor), `$(CmsMinor); update those properties by hand."
+        'IndyRecords.Cms.Excluded' = "Excluded by 'IndyRecords.Cms.Excluded': Pinned with the CMS."
+        'IndyRecords.Ranged' = "Version '[1.0,2.0)' is a version range; update it by hand."
+        'IndyRecords.Floating' = "Version '1.*' is a floating version that restore resolves; update it by hand."
+    }
+    Assert-NuGetUpgradeTest -Condition (@($propertyReport.skipped).Count -eq $expectedSkips.Count) -Message ('Unexpected skipped packages: ' + (@($propertyReport.skipped | ForEach-Object packageId) -join ', '))
+    foreach ($skippedPackageId in $expectedSkips.Keys) {
+        $skippedItem = @($propertyReport.skipped | Where-Object packageId -eq $skippedPackageId)
+        Assert-NuGetUpgradeTest -Condition ($skippedItem.Count -eq 1 -and $skippedItem[0].reason -eq $expectedSkips[$skippedPackageId]) -Message "Unexpected skip reason for ${skippedPackageId}: $(@($skippedItem | ForEach-Object reason) -join ' | ')"
+    }
+    $propertyCoreSkip = $propertyReport.skipped | Where-Object packageId -eq 'IndyRecords.Cms.Core'
+    Assert-NuGetUpgradeTest -Condition ($propertyCoreSkip.currentVersion -eq '$(CmsCoreVersionCommon)' -and $propertyCoreSkip.file -eq ('src' + $propertySeparator + 'Property' + $propertySeparator + 'Property.csproj')) -Message 'The property skip lost its version or file.'
+    Assert-NuGetUpgradeTest -Condition (@($propertyReport.blocked).Count -eq 0) -Message 'A package was blocked in the property-version run.'
+    Assert-NuGetUpgradeTest -Condition (@($propertyReport.successful).Count -eq 1 -and $propertyReport.successful[0].packageId -eq 'Example.Literal' -and $propertyReport.successful[0].newVersion -eq '2.0.0') -Message 'The literal version was not analyzed alongside the skipped property versions.'
+    Assert-NuGetUpgradeTest -Condition ((Get-Content -LiteralPath $propertyProjectPath -Raw) -eq $propertyProjectContent -and (Get-Content -LiteralPath $literalProjectPath -Raw) -eq $literalProjectContent) -Message 'Analyze changed a project in the property-version run.'
+
     Write-Host 'NuGet safe-upgrade regression tests passed.'
 }
 finally {

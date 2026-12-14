@@ -631,12 +631,43 @@ function Get-NuGetUpgradeInventory {
     }
 }
 
+$script:NuGetUpgradeVersionPattern = '^(?<major>\d+)(?:\.(?<minor>\d+))?(?:\.(?<patch>\d+))?(?:\.(?<revision>\d+))?(?<suffix>-.+)?$'
+
+# Returns why a declared version cannot be upgraded automatically, or $null when it is a
+# plain version the script can parse, compare and rewrite. Checked before parsing, so one
+# unsupported declaration is skipped instead of aborting the whole run.
+function Get-NuGetUpgradeUnsupportedVersionReason {
+    param(
+        [string]$Version
+    )
+
+    if ([regex]::IsMatch($Version, $script:NuGetUpgradeVersionPattern)) {
+        return $null
+    }
+
+    $properties = @([regex]::Matches($Version, '\$\([^)]*\)') | ForEach-Object { $_.Value } | Select-Object -Unique)
+    if ($properties.Count -eq 1) {
+        return "Version is set by the MSBuild property $($properties[0]); update that property by hand."
+    }
+    if ($properties.Count -gt 1) {
+        return "Version '$Version' is set by the MSBuild properties $($properties -join ', '); update those properties by hand."
+    }
+    if ($Version -match '^\s*[\[\(]') {
+        return "Version '$Version' is a version range; update it by hand."
+    }
+    if ($Version.Contains('*')) {
+        return "Version '$Version' is a floating version that restore resolves; update it by hand."
+    }
+
+    return "Version '$Version' is not in a supported format; update it by hand."
+}
+
 function ConvertTo-NuGetUpgradeVersionInfo {
     param(
         [string]$Version
     )
 
-    $match = [regex]::Match($Version, '^(?<major>\d+)(?:\.(?<minor>\d+))?(?:\.(?<patch>\d+))?(?:\.(?<revision>\d+))?(?<suffix>-.+)?$')
+    $match = [regex]::Match($Version, $script:NuGetUpgradeVersionPattern)
     if (-not $match.Success) {
         throw "Version '$Version' is not in a supported format."
     }

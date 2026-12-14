@@ -41,6 +41,10 @@ Package discovery uses the repository's effective NuGet configuration and creden
 8. After each Apply pass, check the blocked list for lockstep family packages and run a second Apply pass if any are present.
 9. After the final Apply pass, run `dotnet build <solutionPath>` and verify the solution builds cleanly. Report any build failures before declaring the upgrade complete.
 
+## Version forms
+
+Only plain versions (`1.2.3`, `1.2.3.4`, `1.2.3-preview.1`) are upgraded. A `PackageReference` or `PackageVersion` whose `Version` uses an MSBuild property (such as `$(CmsCoreVersionCommon)` set in an imported `build\DependencyVersions.props`), a version range (`[1.0,2.0)`) or a floating version (`1.*`) goes to `skipped` with a reason, and the run continues with the other packages. Update those properties or versions by hand. Exclusions are checked first, so an excluded package still reports its exclusion reason.
+
 ## Framework package baselines
 
 Packages listed in `frameworkCoupledFamilies` (in `nuget-upgrade-exclusions.json`) are capped at the target framework's major version for net5+ TFMs. Both direct references and resolved transitive dependencies must respect that cap: .NET 8 stays on major 8 or lower, .NET 9 on major 9 or lower, and .NET 10 on major 10 or lower.
@@ -113,7 +117,7 @@ powershell -ExecutionPolicy Bypass -File {{skill_dir}}\umbrella-nuget-safe-upgra
 ## Output expectations
 
 - `successful`: packages safely upgraded or safe upgrade candidates in Analyze mode
-- `skipped`: packages excluded or with no newer safe version
+- `skipped`: packages excluded, with no newer safe version, or whose version is an MSBuild property, range or floating version
 - `blocked`: packages that failed compatibility or graph checks
 - `options`: the requested package/project filters, prerelease setting, configured framework-major baselines, and explicit blocked-package overrides; each blocked item also contains safe follow-up commands
 
