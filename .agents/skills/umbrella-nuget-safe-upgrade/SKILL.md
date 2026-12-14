@@ -76,6 +76,8 @@ For Central Package Management, each `PackageVersion` condition is evaluated aga
 
 Unversioned `PackageReference` items declared in the nearest `Directory.Packages.props` are included in the consumer inventory, including shared test tooling. Their item and group conditions are respected, with an unconditional project `IsTestProject` value used to distinguish test consumers. An absent or conditional value remains unknown because imports can set it; affected references are validated conservatively. These central references receive the same restore and resolved-graph checks as references declared in `.csproj` files.
 
+With `CentralPackageTransitivePinningEnabled`, a `PackageVersion` also sets the version wherever the package is only a transitive dependency, including a security pin that nothing references directly. Each such `PackageVersion` is also validated against the projects that import the same `Directory.Packages.props`, have pinning enabled, and resolve the package. The script reads which target frameworks resolve it from each project's `project.assets.json`, and evaluates the `PackageVersion` condition with the project's evaluated `IsTestProject`. A project that has not been restored is validated on every framework the condition allows. Those frameworks get the framework-coupled cap, the restore and the resolved-graph checks. A pin that no project resolves is restored against the solution only, so check whether it is still needed.
+
 **TFM ordering:** Condition strings and `<ItemGroup>` blocks are written in ascending semantic order: `netstandard*` (lowest) → `net4*` → `net5+` (ascending by major version). Lower TFMs always appear first in the file, matching conventional `.csproj` reading order.
 
 **Legacy-TFM major-version guard:** For unconfigured `netstandard*` and `net4*` TFMs, a candidate that bumps the package's major version is automatically added to the blocked set. An explicit `frameworkMajorOverrides` entry replaces this blanket guard with the configured direct and transitive package cap plus restore validation. `-OverrideBlockedPackageId` remains available after manual review, but is not needed for compatible upgrades within a configured baseline.
@@ -120,6 +122,7 @@ powershell -ExecutionPolicy Bypass -File .agents\skills\umbrella-nuget-safe-upgr
 - `skipped`: packages excluded, with no newer safe version, or whose version is an MSBuild property, range or floating version
 - `blocked`: packages that failed compatibility or graph checks
 - `options`: the requested package/project filters, prerelease setting, configured framework-major baselines, and explicit blocked-package overrides; each blocked item also contains safe follow-up commands
+- `warnings`: problems that did not stop the run, such as a failed closing restore. Any run that restored a candidate ends with `dotnet restore` of the solution, so `obj` folders match the files left on disk and not a rejected candidate.
 
 ## Safety rules
 

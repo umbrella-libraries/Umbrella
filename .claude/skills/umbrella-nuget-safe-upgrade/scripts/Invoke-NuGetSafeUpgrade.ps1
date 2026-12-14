@@ -92,7 +92,12 @@ $report = [ordered]@{
     successful = New-Object System.Collections.Generic.List[object]
     skipped = New-Object System.Collections.Generic.List[object]
     blocked = New-Object System.Collections.Generic.List[object]
+    warnings = New-Object System.Collections.Generic.List[string]
 }
+
+# Set once a candidate has been restored, so the run ends with a restore of the files as
+# they are left on disk instead of leaving obj folders resolved at a rejected candidate.
+$candidateRestored = $false
 
 foreach ($definition in $definitions) {
     $exclusion = Test-NuGetUpgradePackageExcluded -PackageId $definition.PackageId -Config $config
@@ -203,6 +208,7 @@ foreach ($definition in $definitions) {
             $restoreMessages = New-Object System.Collections.Generic.List[string]
 
             foreach ($restoreTarget in $restoreTargets) {
+                $candidateRestored = $true
                 $restore = Invoke-NuGetUpgradeRestore -Path $restoreTarget
                 if ($restore.ExitCode -ne 0) {
                     $restoreSucceeded = $false
@@ -356,6 +362,13 @@ foreach ($definition in $definitions) {
     })
 }
 
+if ($candidateRestored) {
+    $finalRestore = Invoke-NuGetUpgradeRestore -Path $SolutionPath
+    if ($finalRestore.ExitCode -ne 0) {
+        $report.warnings.Add("The closing restore of '$SolutionPath' failed, so obj folders may still hold a tested candidate; run dotnet restore before building: $($finalRestore.Output)")
+    }
+}
+
 $reportObject = [pscustomobject]$report
 
 if ([string]::IsNullOrWhiteSpace($ReportPath)) {
@@ -397,4 +410,9 @@ foreach ($item in $reportObject.blocked) {
         Write-Host "      * $reason"
     }
     Write-Host "      * Options: $($item.options -join '; ')"
+}
+
+foreach ($warning in $reportObject.warnings) {
+    Write-Host ""
+    Write-Warning $warning
 }

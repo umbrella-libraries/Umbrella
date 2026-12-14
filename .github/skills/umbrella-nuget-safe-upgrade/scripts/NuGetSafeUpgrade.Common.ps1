@@ -285,14 +285,24 @@ function Test-NuGetUpgradePackageExcluded {
     }
 }
 
-function Get-NuGetUpgradeProjectTargetFrameworks {
+$script:NuGetUpgradeProjectEvaluations = @{}
+
+# Evaluates the project once and caches the properties the inventory needs: its target
+# frameworks, whether central transitive pinning applies to it, its evaluated test flag and
+# the assets file restore writes.
+function Get-NuGetUpgradeProjectEvaluation {
     param(
         [string]$ProjectPath
     )
 
+    $cacheKey = [System.IO.Path]::GetFullPath($ProjectPath)
+    if ($script:NuGetUpgradeProjectEvaluations.ContainsKey($cacheKey)) {
+        return $script:NuGetUpgradeProjectEvaluations[$cacheKey]
+    }
+
     Push-Location -LiteralPath (Split-Path -Path $ProjectPath -Parent)
     try {
-        $output = & dotnet msbuild $ProjectPath -nologo '-getProperty:TargetFramework,TargetFrameworks' 2>&1
+        $output = & dotnet msbuild $ProjectPath -nologo '-getProperty:TargetFramework,TargetFrameworks,ManagePackageVersionsCentrally,CentralPackageTransitivePinningEnabled,IsTestProject,ProjectAssetsFile,MSBuildProjectExtensionsPath' 2>&1
         if ($LASTEXITCODE -ne 0) {
             throw "Failed to evaluate target frameworks for '$ProjectPath': $($output -join [Environment]::NewLine)"
         }
@@ -303,15 +313,183 @@ function Get-NuGetUpgradeProjectTargetFrameworks {
 
     try {
         $evaluation = (($output | Where-Object { $_ -is [string] }) -join [Environment]::NewLine) | ConvertFrom-Json -ErrorAction Stop
-        $frameworks = $evaluation.Properties.TargetFrameworks
+        $properties = $evaluation.Properties
+        $frameworks = $properties.TargetFrameworks
         if ([string]::IsNullOrWhiteSpace($frameworks)) {
-            $frameworks = $evaluation.Properties.TargetFramework
+            $frameworks = $properties.TargetFramework
         }
     }
     catch {
         throw "MSBuild did not return target framework properties for '$ProjectPath': $($_.Exception.Message)"
     }
-    return ($frameworks -split ';') | ForEach-Object { $_.Trim() } | Where-Object { $_ } | Select-Object -Unique
+
+    # A multi-targeted project leaves ProjectAssetsFile unset in its outer evaluation; restore
+    # still writes one assets file for all its frameworks to the project extensions path.
+    $projectAssetsFile = [string]$properties.ProjectAssetsFile
+    if ([string]::IsNullOrWhiteSpace($projectAssetsFile) -and -not [string]::IsNullOrWhiteSpace([string]$properties.MSBuildProjectExtensionsPath)) {
+        $projectAssetsFile = Join-Path -Path ([string]$properties.MSBuildProjectExtensionsPath) -ChildPath 'project.assets.json'
+    }
+
+    $result = [pscustomobject]@{
+        TargetFrameworks = @(($frameworks -split ';') | ForEach-Object { $_.Trim() } | Where-Object { $_ } | Select-Object -Unique)
+        TransitivePinningEnabled = ([string]$properties.ManagePackageVersionsCentrally -eq 'true') -and ([string]$properties.CentralPackageTransitivePinningEnabled -eq 'true')
+        IsTestProject = [string]$properties.IsTestProject
+        ProjectAssetsFile = $projectAssetsFile
+    }
+    $script:NuGetUpgradeProjectEvaluations[$cacheKey] = $result
+    return $result
+}
+
+function Get-NuGetUpgradeProjectTargetFrameworks {
+    param(
+        [string]$ProjectPath
+    )
+
+    return (Get-NuGetUpgradeProjectEvaluation -ProjectPath $ProjectPath).TargetFrameworks
+}
+
+# Returns the Directory.Packages.props that NuGet imports for a project: the nearest one at
+# or above the project's folder, without going above the repository root.
+function Get-NuGetUpgradeNearestCentralPropsPath {
+    param(
+        [string]$ProjectPath,
+        [string]$RepoRoot
+    )
+
+    $resolvedRoot = (Resolve-Path -LiteralPath $RepoRoot).Path.TrimEnd([System.IO.Path]::DirectorySeparatorChar)
+    $directory = [System.IO.DirectoryInfo]::new((Split-Path -Path ([System.IO.Path]::GetFullPath($ProjectPath)) -Parent))
+    while ($null -ne $directory) {
+        $candidate = Join-Path -Path $directory.FullName -ChildPath 'Directory.Packages.props'
+        if (Test-Path -LiteralPath $candidate) {
+            return $candidate
+        }
+        if ($directory.FullName.TrimEnd([System.IO.Path]::DirectorySeparatorChar).Equals($resolvedRoot, [System.StringComparison]::OrdinalIgnoreCase)) {
+            break
+        }
+        $directory = $directory.Parent
+    }
+
+    return $null
+}
+
+# Maps a target framework alias to the keys restore can use for it in project.assets.json:
+# the alias itself for net5+ and the long framework name for older frameworks.
+function Get-NuGetUpgradeAssetsTargetNames {
+    param(
+        [string]$TargetFramework
+    )
+
+    $names = New-Object System.Collections.Generic.List[string]
+    $names.Add($TargetFramework)
+    if ($TargetFramework -match '^netstandard(?<version>\d+\.\d+)$') {
+        $names.Add(".NETStandard,Version=v$($Matches.version)")
+    }
+    elseif ($TargetFramework -match '^netcoreapp(?<version>\d+\.\d+)$') {
+        $names.Add(".NETCoreApp,Version=v$($Matches.version)")
+    }
+    elseif ($TargetFramework -match '^net(?<digits>4\d+)$') {
+        $names.Add(".NETFramework,Version=v$(($Matches.digits.ToCharArray()) -join '.')")
+    }
+
+    return $names.ToArray()
+}
+
+# Reads the packages each target framework of a project resolved at its last restore.
+# Returns $null when the project has not been restored, so callers can stay conservative.
+function Get-NuGetUpgradeAssetsResolvedPackageIds {
+    param(
+        [string]$ProjectAssetsFile,
+        [string[]]$TargetFrameworks
+    )
+
+    if ([string]::IsNullOrWhiteSpace($ProjectAssetsFile) -or -not (Test-Path -LiteralPath $ProjectAssetsFile -PathType Leaf)) {
+        return $null
+    }
+
+    try {
+        $assets = Get-Content -LiteralPath $ProjectAssetsFile -Raw -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop
+    }
+    catch {
+        return $null
+    }
+
+    $allPackageIds = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
+    $librariesProperty = $assets.PSObject.Properties['libraries']
+    if ($null -ne $librariesProperty -and $null -ne $librariesProperty.Value) {
+        foreach ($library in $librariesProperty.Value.PSObject.Properties) {
+            if ([string]$library.Value.type -eq 'package') {
+                [void]$allPackageIds.Add(($library.Name -split '/')[0])
+            }
+        }
+    }
+
+    $targets = @()
+    $targetsProperty = $assets.PSObject.Properties['targets']
+    if ($null -ne $targetsProperty -and $null -ne $targetsProperty.Value) {
+        $targets = @($targetsProperty.Value.PSObject.Properties)
+    }
+
+    $byFramework = @{}
+    foreach ($framework in $TargetFrameworks) {
+        $targetNames = @(Get-NuGetUpgradeAssetsTargetNames -TargetFramework $framework)
+        $matchingTargets = @($targets | Where-Object {
+            $targetName = ($_.Name -split '/')[0]
+            $targetNames | Where-Object { $targetName.Equals($_, [System.StringComparison]::OrdinalIgnoreCase) }
+        })
+
+        # A framework whose key cannot be matched (a platform suffix, say) falls back to every
+        # package the project resolved, so it is validated rather than missed.
+        if ($matchingTargets.Count -eq 0) {
+            $byFramework[$framework] = $allPackageIds
+            continue
+        }
+
+        $frameworkPackageIds = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
+        foreach ($target in $matchingTargets) {
+            foreach ($library in $target.Value.PSObject.Properties) {
+                if ([string]$library.Value.type -eq 'package') {
+                    [void]$frameworkPackageIds.Add(($library.Name -split '/')[0])
+                }
+            }
+        }
+        $byFramework[$framework] = $frameworkPackageIds
+    }
+
+    return $byFramework
+}
+
+# Lists every project in the repository with what transitive-pin validation needs: the
+# central props file it imports, whether transitive pinning applies to it, and the packages
+# each of its target frameworks resolved at its last restore.
+function Get-NuGetUpgradeProjectPinningScopes {
+    param(
+        [string]$RepoRoot
+    )
+
+    $scopes = New-Object System.Collections.Generic.List[object]
+    foreach ($project in Get-NuGetUpgradeRepositoryFiles -RepoRoot $RepoRoot -Filter '*.csproj') {
+        $evaluation = Get-NuGetUpgradeProjectEvaluation -ProjectPath $project.FullName
+        if (-not $evaluation.TransitivePinningEnabled) {
+            continue
+        }
+
+        $projectProperties = @{}
+        if ($evaluation.IsTestProject -match '^(?i:true|false)$') {
+            $projectProperties.IsTestProject = $evaluation.IsTestProject
+        }
+
+        $scopes.Add([pscustomobject]@{
+            ProjectPath = $project.FullName
+            ProjectName = [System.IO.Path]::GetFileNameWithoutExtension($project.Name)
+            RelativeProjectPath = Resolve-NuGetUpgradeRelativePath -RepoRoot $RepoRoot -Path $project.FullName
+            CentralPropsPath = Get-NuGetUpgradeNearestCentralPropsPath -ProjectPath $project.FullName -RepoRoot $RepoRoot
+            TargetFrameworks = @($evaluation.TargetFrameworks)
+            ProjectProperties = $projectProperties
+            ResolvedPackageIds = Get-NuGetUpgradeAssetsResolvedPackageIds -ProjectAssetsFile $evaluation.ProjectAssetsFile -TargetFrameworks @($evaluation.TargetFrameworks)
+        })
+    }
+
+    return $scopes.ToArray()
 }
 
 function Get-NuGetUpgradeApplicableFrameworks {
@@ -520,7 +698,8 @@ function Get-NuGetUpgradeProjectReferences {
 function Get-NuGetUpgradeVersionDefinitions {
     param(
         [string]$RepoRoot,
-        [object[]]$ProjectReferences
+        [object[]]$ProjectReferences,
+        [object[]]$PinningScopes = @()
     )
 
     $definitions = New-Object System.Collections.Generic.List[object]
@@ -595,6 +774,40 @@ function Get-NuGetUpgradeVersionDefinitions {
                     }
                 })
 
+            # With central transitive pinning, this PackageVersion also sets the version of the
+            # package wherever it is only a transitive dependency, so those projects and
+            # frameworks get the same cap, restore and resolved-graph checks. A project that has
+            # not been restored yet is validated on every framework the condition allows.
+            $propsFullPath = [System.IO.Path]::GetFullPath($propsFile.FullName)
+            foreach ($scope in @($PinningScopes | Where-Object {
+                $null -ne $_.CentralPropsPath -and [System.IO.Path]::GetFullPath($_.CentralPropsPath).Equals($propsFullPath, [System.StringComparison]::OrdinalIgnoreCase)
+            })) {
+                $transitiveFrameworks = @($scope.TargetFrameworks | Where-Object {
+                    $framework = $_
+                    (Test-NuGetUpgradeConditionApplies -Condition $combinedCondition -TargetFramework $framework -ProjectName $scope.ProjectName -ProjectProperties $scope.ProjectProperties) -and
+                    ($null -eq $scope.ResolvedPackageIds -or
+                        ($scope.ResolvedPackageIds.ContainsKey($framework) -and $scope.ResolvedPackageIds[$framework].Contains($packageId)))
+                })
+                if ($transitiveFrameworks.Count -eq 0) {
+                    continue
+                }
+
+                $existing = $validationReferences | Where-Object {
+                    $_.ProjectPath.Equals($scope.ProjectPath, [System.StringComparison]::OrdinalIgnoreCase)
+                } | Select-Object -First 1
+                if ($null -ne $existing) {
+                    $existing.TargetFrameworks = @(@($existing.TargetFrameworks) + $transitiveFrameworks | Sort-Object -Unique)
+                    continue
+                }
+
+                $validationReferences += [pscustomobject]@{
+                    ProjectPath = $scope.ProjectPath
+                    ProjectName = $scope.ProjectName
+                    RelativeProjectPath = $scope.RelativeProjectPath
+                    TargetFrameworks = @($transitiveFrameworks | Sort-Object -Unique)
+                }
+            }
+
             $definitions.Add([pscustomobject]@{
                 FilePath = $propsFile.FullName
                 PackageId = $packageId
@@ -623,7 +836,8 @@ function Get-NuGetUpgradeInventory {
     )
 
     $projectReferences = @(Get-NuGetUpgradeProjectReferences -RepoRoot $RepoRoot)
-    $versionDefinitions = Get-NuGetUpgradeVersionDefinitions -RepoRoot $RepoRoot -ProjectReferences $projectReferences
+    $pinningScopes = @(Get-NuGetUpgradeProjectPinningScopes -RepoRoot $RepoRoot)
+    $versionDefinitions = Get-NuGetUpgradeVersionDefinitions -RepoRoot $RepoRoot -ProjectReferences $projectReferences -PinningScopes $pinningScopes
 
     return [pscustomobject]@{
         ProjectReferences = @($projectReferences)

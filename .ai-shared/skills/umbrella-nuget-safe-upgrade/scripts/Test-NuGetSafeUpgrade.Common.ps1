@@ -462,6 +462,86 @@ function Get-NuGetUpgradeResolvedPackages {
     Assert-NuGetUpgradeTest -Condition (@($propertyReport.successful).Count -eq 1 -and $propertyReport.successful[0].packageId -eq 'Example.Literal' -and $propertyReport.successful[0].newVersion -eq '2.0.0') -Message 'The literal version was not analyzed alongside the skipped property versions.'
     Assert-NuGetUpgradeTest -Condition ((Get-Content -LiteralPath $propertyProjectPath -Raw) -eq $propertyProjectContent -and (Get-Content -LiteralPath $literalProjectPath -Raw) -eq $literalProjectContent) -Message 'Analyze changed a project in the property-version run.'
 
+    # With central transitive pinning, a PackageVersion that nothing references directly still
+    # sets the version wherever the package is a transitive dependency. Those projects and
+    # frameworks are validated, taken from each project's project.assets.json; a project that
+    # has not been restored is validated on all its frameworks; a nested central file and
+    # repositories without pinning keep their own scope.
+    $pinningTestRoot = Join-Path -Path $testRoot -ChildPath 'transitive-pinning'
+    $pinningSeparator = [System.IO.Path]::DirectorySeparatorChar
+    $pinningProps = @'
+<Project>
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+    <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageVersion Include="Example.Transitive" Version="1.0.0" />
+    <PackageVersion Include="Example.Direct" Version="1.0.0" />
+    <PackageVersion Include="Example.TestOnly" Version="1.0.0" Condition="'$(IsTestProject)' == 'true'" />
+  </ItemGroup>
+</Project>
+'@
+    $pinningProjects = [ordered]@{
+        'Multi' = @{ Frameworks = 'net8.0;net10.0'; Assets = @{ 'net8.0' = @('Example.Direct'); 'net10.0' = @('Example.Transitive', 'Example.Direct', 'Example.TestOnly') }; Body = '' }
+        'Direct' = @{ Frameworks = 'net10.0'; Assets = @{ 'net10.0' = @('Example.Direct') }; Body = '<ItemGroup><PackageReference Include="Example.Direct" /></ItemGroup>' }
+        'Unrelated' = @{ Frameworks = 'net10.0'; Assets = @{ 'net10.0' = @('Other.Package', 'Example.TestOnly') }; Body = '<PropertyGroup><IsTestProject>false</IsTestProject></PropertyGroup>' }
+        'Unrestored' = @{ Frameworks = 'net8.0;net10.0'; Assets = $null; Body = '' }
+        'Legacy.Tests' = @{ Frameworks = 'netstandard2.0;net462'; Assets = @{ '.NETStandard,Version=v2.0' = @('Example.Transitive', 'Example.TestOnly'); '.NETFramework,Version=v4.6.2' = @() }; Body = '<PropertyGroup><IsTestProject>true</IsTestProject></PropertyGroup>' }
+        ('nested' + $pinningSeparator + 'Nested') = @{ Frameworks = 'net10.0'; Assets = @{ 'net10.0' = @('Example.Transitive') }; Body = '' }
+    }
+    foreach ($pinningProjectKey in $pinningProjects.Keys) {
+        $pinningProject = $pinningProjects[$pinningProjectKey]
+        $pinningProjectDirectory = Join-Path $pinningTestRoot $pinningProjectKey
+        [System.IO.Directory]::CreateDirectory($pinningProjectDirectory) | Out-Null
+        $pinningProjectName = Split-Path -Path $pinningProjectKey -Leaf
+        $pinningProjectContent = '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFrameworks>' + $pinningProject.Frameworks + '</TargetFrameworks></PropertyGroup>' + $pinningProject.Body + '</Project>'
+        [System.IO.File]::WriteAllText((Join-Path $pinningProjectDirectory ($pinningProjectName + '.csproj')), $pinningProjectContent, [System.Text.UTF8Encoding]::new($false))
+        if ($null -ne $pinningProject.Assets) {
+            $pinningTargets = [ordered]@{}
+            $pinningLibraries = [ordered]@{}
+            foreach ($pinningTargetName in $pinningProject.Assets.Keys) {
+                $pinningTarget = [ordered]@{ 'Sibling.Project/1.0.0' = @{ type = 'project' } }
+                foreach ($pinningPackageId in $pinningProject.Assets[$pinningTargetName]) {
+                    $pinningTarget["$pinningPackageId/1.0.0"] = @{ type = 'package' }
+                    $pinningLibraries["$pinningPackageId/1.0.0"] = @{ type = 'package' }
+                }
+                $pinningTargets[$pinningTargetName] = $pinningTarget
+            }
+            [System.IO.Directory]::CreateDirectory((Join-Path $pinningProjectDirectory 'obj')) | Out-Null
+            $pinningAssets = [ordered]@{ version = 3; targets = $pinningTargets; libraries = $pinningLibraries } | ConvertTo-Json -Depth 10
+            [System.IO.File]::WriteAllText((Join-Path $pinningProjectDirectory ('obj' + $pinningSeparator + 'project.assets.json')), $pinningAssets, [System.Text.UTF8Encoding]::new($false))
+        }
+    }
+    [System.IO.File]::WriteAllText((Join-Path $pinningTestRoot 'Directory.Packages.props'), $pinningProps, [System.Text.UTF8Encoding]::new($false))
+    [System.IO.File]::WriteAllText((Join-Path $pinningTestRoot ('nested' + $pinningSeparator + 'Directory.Packages.props')), '<Project><PropertyGroup><ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally></PropertyGroup></Project>', [System.Text.UTF8Encoding]::new($false))
+
+    $pinningInventory = Get-NuGetUpgradeInventory -RepoRoot $pinningTestRoot
+    function Get-PinningValidation {
+        param([string]$PackageId)
+        $definition = @($pinningInventory.VersionDefinitions | Where-Object PackageId -eq $PackageId)
+        Assert-NuGetUpgradeTest -Condition ($definition.Count -eq 1) -Message "Expected one definition for $PackageId."
+        return (@($definition[0].ValidationReferences | Sort-Object ProjectName | ForEach-Object { $_.ProjectName + '=' + ((@($_.TargetFrameworks) | Sort-Object) -join '+') }) -join ',')
+    }
+    $transitiveValidation = Get-PinningValidation -PackageId 'Example.Transitive'
+    Assert-NuGetUpgradeTest -Condition ($transitiveValidation -eq 'Legacy.Tests=netstandard2.0,Multi=net10.0,Unrestored=net10.0+net8.0') -Message "The transitive-only pin was validated against the wrong projects: $transitiveValidation"
+    $directValidation = Get-PinningValidation -PackageId 'Example.Direct'
+    Assert-NuGetUpgradeTest -Condition ($directValidation -eq 'Direct=net10.0,Multi=net10.0+net8.0,Unrestored=net10.0+net8.0') -Message "The direct pin lost its transitive consumers: $directValidation"
+    $testOnlyValidation = Get-PinningValidation -PackageId 'Example.TestOnly'
+    Assert-NuGetUpgradeTest -Condition ($testOnlyValidation -eq 'Legacy.Tests=netstandard2.0,Multi=net10.0,Unrestored=net10.0+net8.0') -Message "The conditional pin ignored the evaluated IsTestProject value: $testOnlyValidation"
+
+    # The cap now applies through the transitive consumer's framework.
+    $transitiveDefinition = $pinningInventory.VersionDefinitions | Where-Object PackageId -eq 'Example.Transitive' | Select-Object -First 1
+    $transitiveViolations = @(Test-NuGetUpgradeCandidateAgainstGuardrails -Definition $transitiveDefinition -CandidateVersion '9.0.0' -FrameworkCoupledFamilies @('Example.') -FrameworkMajorOverrides @{ 'netstandard2.0' = 10 })
+    Assert-NuGetUpgradeTest -Condition ((@($transitiveViolations | ForEach-Object TargetFramework | Sort-Object) -join ',') -eq 'net8.0') -Message 'The framework cap was not applied to the transitive consumer frameworks.'
+
+    $noPinningRoot = Join-Path -Path $testRoot -ChildPath 'transitive-pinning-disabled'
+    [System.IO.Directory]::CreateDirectory((Join-Path $noPinningRoot 'Multi')) | Out-Null
+    [System.IO.File]::WriteAllText((Join-Path $noPinningRoot 'Directory.Packages.props'), ($pinningProps -replace '<CentralPackageTransitivePinningEnabled>true', '<CentralPackageTransitivePinningEnabled>false'), [System.Text.UTF8Encoding]::new($false))
+    [System.IO.File]::WriteAllText((Join-Path $noPinningRoot ('Multi' + $pinningSeparator + 'Multi.csproj')), '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup></Project>', [System.Text.UTF8Encoding]::new($false))
+    $noPinningInventory = Get-NuGetUpgradeInventory -RepoRoot $noPinningRoot
+    Assert-NuGetUpgradeTest -Condition (@($noPinningInventory.VersionDefinitions | Where-Object { @($_.ValidationReferences).Count -gt 0 }).Count -eq 0) -Message 'A repository without transitive pinning validated an unreferenced PackageVersion.'
+
     Write-Host 'NuGet safe-upgrade regression tests passed.'
 }
 finally {
