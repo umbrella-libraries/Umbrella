@@ -106,7 +106,7 @@ public sealed class ReleaseDateFormatterTests
   names, and validation results. Don't assert on private state or on how many times a collaborator was called unless
   that call is the behaviour (for example, a cache is not hit twice).
 - **Culture and time**: pass `CultureInfo.InvariantCulture` or set the culture explicitly in the test when output is
-  formatted, and never depend on the machine's time zone or the current date. CI agents run Linux in UTC; time zone
+  formatted, and never depend on the machine's time zone or the current date. Linux machines and containers often run in UTC; time zone
   IDs may differ between Windows and Linux, so use the ID the production code uses and check it resolves on both;
   where the code matches time zone IDs exactly, choose the ID per operating system and add a row for the other system's
   ID. Run the tests with xUnit v3's `--culture` option under a European culture (`de-DE`), a right-to-left culture
@@ -117,7 +117,7 @@ public sealed class ReleaseDateFormatterTests
 - **URLs and paths**: on Linux and macOS, `Uri.TryCreate("/path", UriKind.Absolute, ...)` succeeds, as the file URI
   `file:///path`. Code that asks whether a URL is absolute (to add a host, or to leave non-web URLs alone) then
   treats site-relative paths as absolute on Linux only. Add rows for `/path`, `/Path?x=1#y` and `//host/path`, and make
-  sure they run on Linux (CI or a container): Windows hides the bug. The fix is to treat a single leading `/` as
+  sure they run on Linux (a Linux machine or a container): Windows hides the bug. The fix is to treat a single leading `/` as
   site-relative before parsing and to check the scheme is `http` or `https`.
 - **Validation attributes**: call `GetValidationResult(value, new ValidationContext(model))` and assert the result and
   message; add a row for each limit.

@@ -1,7 +1,7 @@
 # Accessibility baseline helper
 
 Create this beside the browser test project's visual snapshot helper when a repo adopts baseline mode. Adjust the
-namespace, the artifacts folder (use the one CI already publishes) and the counted impacts to match the repo.
+namespace, the artifacts folder (use the visual snapshot helper's) and the counted impacts to match the repo.
 
 ```csharp
 using System.Runtime.CompilerServices;
@@ -24,8 +24,7 @@ namespace IndyRecords.Web.Browser.Test.Accessibility;
 /// </para>
 /// <para>
 /// A missing baseline, a new violation or a fixed one writes the current violations to
-/// <c>bin/.../visual-artifacts/accessibility/{name}.received.json</c>, which CI publishes in the <c>test-artifacts</c>
-/// artifact. Review it and copy it over the baseline to approve it. Axe evaluates the DOM and styles rather than
+/// <c>bin/.../visual-artifacts/accessibility/{name}.received.json</c>. Review it and copy it over the baseline to approve it. Axe evaluates the DOM and styles rather than
 /// rendered pixels, so one baseline serves every platform. Baselines are never updated automatically.
 /// </para>
 /// </remarks>

@@ -1,13 +1,13 @@
 ---
 name: umbrella-frontend-scaffold-vitest
-description: 'Add Vitest to an Umbrella npm project with browser TypeScript: a vitest run test script, pinned vitest, jsdom and vite versions, no config file unless needed, per-file jsdom opt-in with explicit imports and no globals, a first passing test, CI detection of a real test script, and the shared Umbrella ESLint config pointed at the test files. Use before generating Vitest component tests.'
+description: 'Add Vitest to an Umbrella npm project with browser TypeScript: a vitest run test script, pinned vitest, jsdom and vite versions, no config file unless needed, per-file jsdom opt-in with explicit imports and no globals, a first passing test, and the shared Umbrella ESLint config pointed at the test files. Use before generating Vitest component tests.'
 ---
 
 # Scaffold Vitest
 
 ## Purpose
 
-Make `npm test` run real unit tests for a project's browser TypeScript, with the smallest setup that works: Vitest with jsdom, opted into per test file, and no configuration file unless the project needs one. Add one passing test, make CI run it, and lint the test files.
+Make `npm test` run real unit tests for a project's browser TypeScript, with the smallest setup that works: Vitest with jsdom, opted into per test file, and no configuration file unless the project needs one. Add one passing test and lint the test files.
 
 This skill builds on `umbrella-npm-configure` (manifest, lockfile, command contracts) and `umbrella-typescript-configure` (tsconfig). Further tests come from `umbrella-frontend-generate-vitest-component-tests`.
 
@@ -16,7 +16,7 @@ This skill builds on `umbrella-npm-configure` (manifest, lockfile, command contr
 1. Find each `package.json` that owns browser TypeScript (often under a server or client web project). Work on one project at a time.
 2. Read its scripts. If `test` already runs a real test runner, stop and use `umbrella-frontend-generate-vitest-component-tests`. The npm placeholder (`echo "Error: no test specified" && exit 1`) counts as no test script.
 3. Check the manifest and tsconfig follow the Umbrella conventions (exact versions, committed lockfile, `.npmrc` registries, `strict`, `moduleResolution`). If they have drifted, run `umbrella-npm-configure` and `umbrella-typescript-configure` first rather than working around them here.
-4. Record the Node version used locally and in CI (`node --version`, the pipeline's Node install step, `engines`).
+4. Record the Node version the project expects (`node --version`, `engines`, any `.nvmrc`).
 5. Look for an existing `vite.config.*` or `vitest.config.*` (Vitest reads either), webpack aliases the scripts import through, and the ESLint config (`eslint.config.*`).
 6. Pick a first module to test: a small script that changes the DOM in response to a user action (tabs, an accordion, a toggle).
 
@@ -31,7 +31,7 @@ npm ls vite
 ```
 
 - Pin exact versions, following the manifest's style.
-- Check which `vite` npm resolved for Vitest. Pin `vite` explicitly as a dev dependency, inside Vitest's supported range, when the resolved version requires a newer Node than local or CI, or conflicts with a version another package needs. Re-run `npm ls vite` to confirm a single version.
+- Check which `vite` npm resolved for Vitest. Pin `vite` explicitly as a dev dependency, inside Vitest's supported range, when the resolved version requires a newer Node than the project expects, or conflicts with a version another package needs. Re-run `npm ls vite` to confirm a single version.
 - Commit the updated lockfile. Use the registries `.npmrc` already defines; do not add new ones.
 
 ## Step 2 -- Add the test script
@@ -42,7 +42,7 @@ npm ls vite
 }
 ```
 
-`vitest run` runs once and exits with a failure code; plain `vitest` watches, which hangs CI. Add `"test-watch": "vitest"` only if the user wants it. Keep existing scripts unchanged.
+`vitest run` runs once and exits with a failure code; plain `vitest` watches and never exits, which hangs any non-interactive run. Add `"test-watch": "vitest"` only if the user wants it. Keep existing scripts unchanged.
 
 ## Step 3 -- Avoid a config file unless it is needed
 
@@ -128,24 +128,7 @@ module.exports = umbrella({
 });
 ```
 
-If the config enforces a line-break style, make sure `.gitattributes` checks TypeScript out with that style on every OS, or Linux CI fails lint. If the project has no ESLint setup, report that instead of adding one.
-
-## Step 7 -- Make CI run the tests
-
-The pipeline should run `npm test` after `npm ci` (and after the front-end build when the tests need its output), only when the project defines a real test script, and fail on a non-zero exit:
-
-```powershell
-# npm init writes a placeholder test script that always fails, so treat it as no tests.
-$testScript = (Get-Content package.json -Raw | ConvertFrom-Json).scripts.test
-if (-not $testScript -or $testScript -match 'no test specified') {
-	Write-Host 'package.json has no test script; skipping.'
-	return
-}
-npm test
-if ($LASTEXITCODE -ne 0) { throw "npm test failed with exit code $LASTEXITCODE." }
-```
-
-Do the same for `npm run lint` when a `lint` script exists. If the pipeline templates are generated by a shared tool, change the template at its source as well and tell the user.
+If the config enforces a line-break style, make sure `.gitattributes` checks TypeScript out with that style on every OS, or lint fails on a Linux checkout. If the project has no ESLint setup, report that instead of adding one.
 
 ## Rules
 
@@ -177,5 +160,5 @@ Report:
 - the project, versions installed (vitest, jsdom, vite and why vite was pinned, if it was);
 - whether a config file was added, and why;
 - the first test file and the module it covers;
-- ESLint and CI changes;
+- ESLint changes;
 - `npm test`, typecheck and lint results.

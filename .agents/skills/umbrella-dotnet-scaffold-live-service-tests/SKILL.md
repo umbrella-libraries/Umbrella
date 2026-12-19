@@ -1,6 +1,6 @@
 ---
 name: umbrella-dotnet-scaffold-live-service-tests
-description: 'Create a separate opt-in *.Live.Test project that runs read-only checks of an Umbrella app against real external services: an environment-variable opt-in, settings from environment variables or the app appsettings, a SkipReason and LiveFact combining the Docker and live gates, a ShouldStart gate, overrides appended last over any stub, a Live trait, a timeout backstop, and a scheduled pipeline. Use to verify the real behaviour behind a WireMock stub.'
+description: 'Create a separate opt-in *.Live.Test project that runs read-only checks of an Umbrella app against real external services: an environment-variable opt-in, settings from environment variables or the app appsettings, a SkipReason and LiveFact combining the Docker and live gates, a ShouldStart gate, overrides appended last over any stub, a Live trait, and a timeout backstop. Use to verify the real behaviour behind a WireMock stub.'
 ---
 
 # Scaffold Live Service Tests
@@ -18,7 +18,7 @@ Before writing anything, list each external service the live tests could call an
 - whether it should have live tests at all;
 - which non-production endpoint to use (never production unless the user explicitly asks, and even then read-only);
 - which read-only operations exist (queries, GETs), and confirm the tests will make no writes;
-- where credentials come from locally (environment variables, or keys already in the app's committed non-secret `appsettings*.json`) and in the pipeline (secret variables, a key vault).
+- where credentials come from (environment variables, or keys already in the app's committed non-secret `appsettings*.json`).
 
 Continue only for the services the user approves.
 
@@ -98,7 +98,7 @@ internal static class LiveCatalogueApi
 }
 ```
 
-- The opt-in is one environment variable for the whole project (`<APP>_LIVE_TESTS=true`); both local runs and CI must set it.
+- The opt-in is one environment variable for the whole project (`<APP>_LIVE_TESTS=true`); every run that should include the live tests sets it.
 - Each setting comes from an environment variable first, then falls back to the app's own `appsettings.json` and `appsettings.{Environment}.json`, read from the source tree (walk up from `AppContext.BaseDirectory` to the solution file, then into the server project) rather than copied. Never read user secrets, and never commit values.
 - The fallback only makes sense when those files hold non-production, non-secret settings. If they do not, require the environment variables.
 
@@ -138,7 +138,7 @@ public sealed class LiveFactAttribute : FactAttribute
 }
 ```
 
-When CI makes Docker required, the live tests still skip unless the opt-in is set, so ordinary pipeline runs stay independent of external services.
+When Docker is required (`umbrella-dotnet-configure-integration-test-isolation`), the live tests still skip unless the opt-in is set, so ordinary test runs stay independent of external services.
 
 ## Step 5 -- Share the host and run one test at a time
 
@@ -209,39 +209,23 @@ public sealed class CatalogueApiLiveTests
 - When a case depends on data that may not exist (a second page, a specific category), call `Assert.Skip("...")` with the reason rather than failing.
 - Read-only operations only. No creates, updates, deletes, publishes, sync or cache-purge calls, ever.
 
-## Step 7 -- Run on a schedule
+## Step 7 -- Document how to run them
 
-Add a separate scheduled pipeline (for example nightly), not a step on every push:
+In the test README, list the opt-in variable and every setting variable the settings class reads, the endpoint as well as the key, so whoever runs the tests sets them all and never falls back to whatever the committed appsettings happen to hold. Give a local command, for example:
 
-```yaml
-schedules:
-  - cron: '0 3 * * 1-5'
-    displayName: Live service tests
-    branches:
-      include: [ main ]
-    always: true
-trigger: none
-pr: none
-
-# Container tests need Docker and the Linux SQL Server and Azurite images.
-pool:
-  vmImage: ubuntu-latest
-
-steps:
-  # Restore, build the front end if pages need it, then:
-  - pwsh: dotnet test "Test/IndyRecords.Web.Live.Test/IndyRecords.Web.Live.Test.csproj" --configuration Release
-    env:
-      INDYRECORDS_LIVE_TESTS: 'true'
-      INDYRECORDS_LIVE_CATALOGUE_URL: $(LiveCatalogueUrl)   # pipeline variable: the non-production endpoint
-      INDYRECORDS_LIVE_CATALOGUE_KEY: $(LiveCatalogueKey)   # secret variable
+```powershell
+$env:INDYRECORDS_LIVE_TESTS = 'true'
+$env:INDYRECORDS_LIVE_CATALOGUE_URL = '<non-production endpoint>'
+$env:INDYRECORDS_LIVE_CATALOGUE_KEY = '<key>'
+dotnet test --project "Test/IndyRecords.Web.Live.Test"
 ```
 
-Map every setting the settings class reads, the endpoint as well as the key, so the run never falls back to whatever the committed appsettings happen to hold. Secret variables are not exposed to scripts unless mapped through `env`; never echo them. Report failures to the team that owns the integration, since they usually mean the service or its data changed.
+Say that a failure usually means the real service or its data changed, and who owns the integration.
 
 ## Rules
 
 - No writes to an external service, ever.
-- Opt-in only; the ordinary CI run skips live tests and does not start their host.
+- Opt-in only; an ordinary test run skips live tests and does not start their host.
 - Non-production endpoints unless the user explicitly decides otherwise.
 - Credentials from environment variables or non-secret committed settings; never commit secrets and never read user secrets.
 - Live tests never replace stubbed integration tests; they verify the real service separately.
@@ -268,5 +252,5 @@ Report:
 - the services covered, the user's decisions, endpoints and read-only operations used;
 - the project, settings class, opt-in variable and setting variables;
 - the live factory, attribute, collection and trait;
-- the scheduled pipeline and the secrets it expects;
+- the test README's run instructions and the variables they need;
 - validation results with and without the opt-in.

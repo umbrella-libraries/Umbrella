@@ -71,7 +71,7 @@ public sealed partial class CatalogueSearchJourneyTests : IndyRecordsPageTest
 
 Blazor does not take over prerendered markup. Once WebAssembly starts it renders each component again and **replaces** the prerendered elements; only the new elements have event handlers. Clicking a prerendered element can do nothing, or be lost when it is replaced.
 
-Do not use a fixed delay (it is flaky on a cold CI agent and slow everywhere), and do not hook `Blazor.start`: with autostart the page assigns `Blazor.start` after `window.Blazor` exists, so an init script cannot reliably wrap it, and its promise resolving does not mean a given component has re-rendered.
+Do not use a fixed delay (it is flaky on a slow or busy machine and slow everywhere), and do not hook `Blazor.start`: with autostart the page assigns `Blazor.start` after `window.Blazor` exists, so an init script cannot reliably wrap it, and its promise resolving does not mean a given component has re-rendered.
 
 Instead, mark the server-rendered elements before Blazor starts, then wait for an element **without** the marker:
 
@@ -102,7 +102,7 @@ _ = await Page.WaitForFunctionAsync("() => document.readyState !== 'loading'", n
 
 ILocator vinyl = Page.GetByLabel("Vinyl", new() { Exact = true });
 
-// Starting WebAssembly takes a few seconds, longer on a cold CI agent.
+// Starting WebAssembly takes a few seconds, longer on a slow or busy machine.
 await Expect(vinyl.And(Page.Locator("input:not([data-prerendered])"))).ToBeEnabledAsync(new() { Timeout = 60_000 });
 ```
 
@@ -112,7 +112,7 @@ Without the `readyState` wait the test is flaky only on slow machines: the check
 - Widen the init script's selector (`button`, `select`, `[data-component]`, or `main *`) to whatever the journey interacts with. Keep the 60 second timeout on this one wait only.
 - When two or more classes need the marker (journeys, page tests), put it in one shared helper in the browser project's shared folder rather than copying the script: a method that adds the init script, and one that waits for `readyState` and returns `element.And(page.Locator(":not([data-prerendered])"))`.
 
-To prove a journey is robust, run it under Chromium CPU throttling several times in one host before relying on it in CI. Temporarily add this to the base class's `InitializeAsync`, run the journeys about 10 times, then remove it:
+To prove a journey is robust, run it under Chromium CPU throttling several times in one host before relying on it. Temporarily add this to the base class's `InitializeAsync`, run the journeys about 10 times, then remove it:
 
 ```csharp
 ICDPSession cdp = await Page.Context.NewCDPSessionAsync(Page);
@@ -263,7 +263,7 @@ When the journey exposes behaviour the user confirms is a defect but out of scop
 - Interact only after WebAssembly has replaced the element.
 - Keep Moq out of the browser project.
 - Ask before stubbing any dependency; reset shared stubs and error recorders in `InitializeAsync`; use the stub's non-parallel collection.
-- Linux CI is case-sensitive: match file, route and asset casing exactly.
+- Linux is case-sensitive: match file, route and asset casing exactly.
 
 ## Validation
 

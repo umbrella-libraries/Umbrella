@@ -1,6 +1,6 @@
 # Remote browser in Playwright's container image
 
-Put this in the browser test project's shared folder, for example `Shared\RemoteBrowser.cs`, and connect the `PageTest` base to it (SKILL.md Step 3). The tests keep running on the host; only the browser runs in the container, so screenshots are rendered by the same browser build, fonts and font rendering on every machine, and a baseline approved from a local run is the one CI compares against.
+Put this in the browser test project's shared folder, for example `Shared\RemoteBrowser.cs`, and connect the `PageTest` base to it (SKILL.md Step 3). The tests keep running on the host; only the browser runs in the container, so screenshots are rendered by the same browser build, fonts and font rendering on every machine, and a baseline approved from one machine matches on every other.
 
 ```csharp
 using DotNet.Testcontainers.Builders;
@@ -8,8 +8,8 @@ using DotNet.Testcontainers.Containers;
 using Microsoft.Playwright;
 
 /// <summary>
-/// Runs the tests' browser in Playwright's Linux container image, on every machine, so pages render the same locally
-/// and in CI.
+/// Runs the tests' browser in Playwright's Linux container image, on every machine, so pages render the same wherever
+/// the tests run.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -94,4 +94,5 @@ Notes:
 - The image is large (several GB, with every Playwright browser). The first run pulls it; later runs reuse it. `npx` fetches `playwright-core` from the npm registry when the container starts, so the machine needs to reach it (or a mirror configured for npm).
 - `exposeNetwork: <loopback>` sends the browser's requests for `localhost`, `*.localhost`, `127.0.0.1` and `[::1]` to the host through the connection. Keep Kestrel on `127.0.0.1`; don't bind it to every interface or open the port to the container. Routes in the `PageTest` base still run in the test process, so aborted off-host requests never leave the host, and fulfilled ones are served from it.
 - Uploads (`SetInputFilesAsync`), downloads (`SaveAsAsync`), traces and screenshots all work over the connection; files are copied between the host and the container.
-- Remove the host browser install (`playwright.ps1 install chromium`) from the test README and CI: nothing launches a browser on the host.
+- Remove the host browser install (`playwright.ps1 install chromium`) from the test README: nothing launches a browser on the host.
+- The image has Chromium, WebKit and Firefox, and the server serves whichever the client asks for, so `BROWSER=webkit` or `BROWSER=firefox` needs no other change.

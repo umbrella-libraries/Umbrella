@@ -126,10 +126,10 @@ Rules for the smoke test:
 - Assert what a user perceives: text, ARIA attributes, links, raised callbacks.
 - Use `Render<T>` (bUnit 2), not the removed `RenderComponent<T>`.
 
-Then fix the culture for the whole test assembly. Linux build agents often have no locale, so .NET runs with the
+Then fix the culture for the whole test assembly. Linux machines and containers often have no locale, so .NET runs with the
 invariant culture, whose name is empty; a browser always gives WebAssembly a culture. Components, and libraries such as
-an HTTP service that sends the culture, then behave differently on CI than in the browser or on Windows (one HTTP
-service rejected the empty name before sending, so every search in the component tests failed on CI only). Set the
+an HTTP service that sends the culture, then behave differently on such a machine than in the browser or on Windows (one HTTP
+service rejected the empty name before sending, so every search in the component tests failed on Linux only). Set the
 site's main culture once, in a module initializer, and let tests that check another culture set their own:
 
 ```csharp

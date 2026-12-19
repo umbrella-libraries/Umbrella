@@ -133,8 +133,8 @@ it("opens the clicked item's panel and marks its toggle expanded", () =>
 - When a library the code uses starts its own timers during a test (Bootstrap's fades when a modal opens, a slider's
   transitions), let them finish before the test ends: await the library's completion event (`shown.bs.modal`) or run
   the fake timers out. A timer left running can fire after the file's environment has been torn down; Vitest then
-  reports an unhandled error and fails the run even though every test passed, and only on a slower machine such as
-  the CI agent.
+  reports an unhandled error and fails the run even though every test passed, and only on a slower or busier
+  machine.
 - jsdom has no layout: do not assert on sizes or positions. Cover those with a browser test (`umbrella-dotnet-generate-e2e-journey-tests`) if they matter.
 - jsdom lacks some browser features. Faking these in the test file is allowed, with a comment saying why: element sizes and positions (`getBoundingClientRect`, `offsetWidth`), `innerText`, `matchMedia`, `IntersectionObserver`, `scrollIntoView`, `elementFromPoint`, page navigation, and webpack's `require`. Faking network calls or vendor code is different and needs the user's agreement (Step 1).
 - A library that measures layout may take a different code path without it (a carousel jumps instead of transitioning). Model enough layout to follow the path the browser takes.
@@ -152,7 +152,7 @@ npm run lint      # only if package.json defines a lint script
 npm run typecheck # only if package.json defines a typecheck script
 ```
 
-Run both lint and typecheck when they exist: they can disagree, and CI may run only one. Follow `.gitattributes` for line endings (a lint `linebreak-style` rule may require CRLF). Fix lint and type errors in the test file rather than disabling rules. If lint reports an existing problem in the module itself, tell the user instead of changing unrelated code.
+Run both lint and typecheck when they exist: they can disagree. Follow `.gitattributes` for line endings (a lint `linebreak-style` rule may require CRLF). Fix lint and type errors in the test file rather than disabling rules. If lint reports an existing problem in the module itself, tell the user instead of changing unrelated code.
 
 ## Step 7 -- Break check
 
@@ -177,7 +177,7 @@ When the module behaves wrongly in a way the user confirms is out of scope (a mi
 
 ## Validation
 
-`npm test` passes, `npm run lint` passes when the script exists, and the break check failed as expected before being reverted. CI runs `npm test` when the `test` script exists; confirm the pipeline has that step (see `umbrella-frontend-scaffold-vitest`).
+`npm test` passes, `npm run lint` passes when the script exists, and the break check failed as expected before being reverted.
 
 ## Analyzer compatibility
 

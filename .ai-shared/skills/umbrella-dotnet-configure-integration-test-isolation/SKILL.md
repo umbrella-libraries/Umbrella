@@ -1,6 +1,6 @@
 ---
 name: umbrella-dotnet-configure-integration-test-isolation
-description: 'Harden an existing Umbrella WebApplicationFactory test host so tests never reach a real external service by accident: configuration overrides as the last source without user secrets, a per-dependency decision (real service, emulator or container, inert, stub), no writes to shared systems, an Error-level log recorder, Docker-gated Fact/Theory attributes that fail in CI, a stop-once hosted-service decorator, and one shared host per assembly for expensive hosts. Use after scaffolding integration tests and before adding stubs, browser or live tests.'
+description: 'Harden an existing Umbrella WebApplicationFactory test host so tests never reach a real external service by accident: configuration overrides as the last source without user secrets, a per-dependency decision (real service, emulator or container, inert, stub), no writes to shared systems, an Error-level log recorder, Docker-gated Fact/Theory attributes that skip without Docker locally but never on a build server, a stop-once hosted-service decorator, and one shared host per assembly for expensive hosts. Use after scaffolding integration tests and before adding stubs, browser or live tests.'
 ---
 
 # Configure Integration Test Isolation
@@ -78,7 +78,7 @@ protected virtual IEnumerable<KeyValuePair<string, string?>> GetConfigurationOve
 Explain both choices in comments, because they are easy to undo by mistake:
 
 - **Last source.** `UseSetting` writes host settings, which are the first configuration source. Any key also set in `appsettings.{Environment}.json`, environment variables or user secrets beats it, so a connection string in `appsettings.Development.json` would silently point the tests at a real database. A source added last wins.
-- **No user secrets.** The `Development` environment loads the developer's user secrets, which CI agents do not have. A test that passes only because of a local secret fails in CI, and may call a real service with a real key. Every setting the tests need must come from the overrides.
+- **No user secrets.** The `Development` environment loads the developer's user secrets, which other machines do not have. A test that passes only because of a local secret fails everywhere else, and may call a real service with a real key. Every setting the tests need must come from the overrides.
 
 Keep `GetConfigurationOverrides()` virtual and composable: derived factories append with `base.GetConfigurationOverrides().Concat(...)` or `.Append(...)`, and the last value for a key wins. That is how a stub address replaces the unreachable default, and how a live factory replaces the stub.
 
@@ -88,7 +88,7 @@ If `Program` reads a value from `builder.Configuration` before `builder.Build()`
 
 Every value below reaches the host through the override layer from Step 2, never by editing app settings files.
 
-**Real service.** Point the dependency at an instance the tests may use: a test tenant, a sandbox account or a dedicated test environment, never production. Read its settings from environment variables in the overrides, supplied locally by the developer and in CI by secret pipeline variables (or a key vault task) mapped explicitly into the test step's `env`. When the settings are absent, skip the tests that need it with a clear reason locally, and fail in CI the way the Docker gate in Step 5 does. Keep calls read-only unless the instance belongs to the tests and they clean up after themselves. For checks that should run only on demand, use `umbrella-dotnet-scaffold-live-service-tests` instead.
+**Real service.** Point the dependency at an instance the tests may use: a test tenant, a sandbox account or a dedicated test environment, never production. Read its settings from environment variables in the overrides, supplied by whoever runs the tests, and list them in the test README. When the settings are absent, skip the tests that need it with a clear reason, and fail on a build server the way the Docker gate in Step 5 does. Keep calls read-only unless the instance belongs to the tests and they clean up after themselves. For checks that should run only on demand, use `umbrella-dotnet-scaffold-live-service-tests` instead.
 
 **Emulator or container.** Start it beside the database containers with Testcontainers, in the factory's `InitializeAsync`, and pass its connection string or address through the overrides: for example Redis (`Testcontainers.Redis`), the Azure Service Bus emulator, Cosmos DB emulator, a mail-catcher such as an SMTP sink, or any service with an official container image. Pin the image tag, wait for readiness with a wait strategy, dispose it in `DisposeAsync`, and gate it on Docker like the other containers. Prefer the vendor's emulator image over a hand-written fake.
 
@@ -148,12 +148,12 @@ Tests that run concurrently share the recorder, so tests asserting on it run in 
 
 Background work that outlives its test shows up here too. When a test's request starts a background task (a content event handler, a fire-and-forget sync) and the task logs after the test has ended, writing to the test output fails ("There is no currently active test"), the component catches that as a failure and logs it as an error, and the recorder holds it against whichever test runs next. Make the work finish inside the test that starts it, or turn it off in the host when it is a write the safety rule forbids anyway. Never hide such entries by clearing the recorder late.
 
-## Step 5 -- Gate container tests on Docker, but never skip in CI
+## Step 5 -- Gate container tests on Docker, but never skip on a build server
 
 Add a Docker probe and `DockerFact`/`DockerTheory` attributes (named for the app, such as `IndyRecordsFact`) following `references\isolation-helpers.md`:
 
 - Probe `docker version --format {{.Server.Os}}` with a timeout, retried (a busy machine can make the first call slow, and a false negative silently skips every test), and require `linux` because the SQL Server and Azurite images are Linux images.
-- Treat Docker as required when `TF_BUILD` is `True` (Azure Pipelines). Add the CI system's own variable if it differs, such as `GITHUB_ACTIONS`. Then the attributes never skip, and the factory's `InitializeAsync` throws a clear message when no engine answers, so a broken agent fails the build instead of reporting a green run that tested nothing.
+- Treat Docker as required on a build server, which sets a variable of its own: `TF_BUILD=True` (Azure Pipelines) or `GITHUB_ACTIONS=true` (GitHub Actions). Then the attributes never skip, and the factory's `InitializeAsync` throws a clear message when no engine answers, so a machine without Docker fails the run instead of reporting a green run that tested nothing.
 - Pass `[CallerFilePath]` and `[CallerLineNumber]` through to the xUnit v3 base constructor.
 - Give the factory a `protected virtual bool ShouldStart => DockerAvailability.IsAvailable;` and return early from `InitializeAsync` when it is false, so a skipped run does not pay the startup cost.
 
@@ -236,5 +236,5 @@ Report:
 - the write-prevention switches applied, and each app feature (warm-up, jobs) with the user's keep-or-disable choice;
 - whether the user-secrets source was removed and where the overrides are added;
 - helpers reused or created (recorder, Docker gate, attributes, decorator) and their paths;
-- assembly fixture, collections re-declared and the CI variable that makes Docker required;
+- assembly fixture, collections re-declared and the variables that make Docker required;
 - validation results with and without Docker.

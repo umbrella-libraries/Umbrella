@@ -18,8 +18,12 @@ using Microsoft.Playwright;
 /// </para>
 /// <para>
 /// The browser always runs in Playwright's pinned Linux container image (see RemoteBrowser), whatever machine the tests
-/// run on, so each snapshot has one baseline, Snapshots/{name}.linux.png, and a local run renders exactly what CI does.
-/// Review and approve baselines from a local run. A missing or different baseline fails the test and writes .received.png (and .expected.png and .diff.png) to visual-artifacts.
+/// run on, so a local run renders exactly what any other machine does. Review and approve baselines from a local run.
+/// </para>
+/// <para>
+/// Each browser has its own baselines, as engines draw text, anti-aliased edges and gradients differently:
+/// Snapshots/{name}.linux.png for Chromium, and Snapshots/{name}.webkit.linux.png and Snapshots/{name}.firefox.linux.png
+/// for WebKit and Firefox. A missing or different baseline fails the test and writes .received.png (and .expected.png and .diff.png) to visual-artifacts.
 /// Baselines are never updated automatically.
 /// </para>
 /// </remarks>
@@ -29,6 +33,14 @@ internal static class VisualSnapshot
 
 	// The platform the browser renders on: always Linux, in the container.
 	private const string Platform = "linux";
+
+	private const string Chromium = "chromium";
+
+	/// <summary>
+	/// Gets or sets the browser the tests run in, as Playwright names it. The PageTest base sets it from
+	/// <c>PlaywrightTest.BrowserName</c>; Chromium's baselines keep the plain name.
+	/// </summary>
+	public static string BrowserName { get; set; } = Chromium;
 
 	/// <summary>
 	/// Takes a screenshot of the whole page, as wide as the window, with animations stopped and the caret hidden.
@@ -64,7 +76,7 @@ internal static class VisualSnapshot
 
 	public static async Task AssertMatchesAsync(byte[] screenshot, string snapshotName)
 	{
-		string fileName = $"{snapshotName}.{Platform}";
+		string fileName = BrowserName == Chromium ? $"{snapshotName}.{Platform}" : $"{snapshotName}.{BrowserName}.{Platform}";
 		string baselinePath = Path.Combine(GetSourceDirectory(), "Snapshots", $"{fileName}.png");
 		string artifactDirectory = Path.Combine(AppContext.BaseDirectory, "visual-artifacts");
 		string receivedPath = Path.Combine(artifactDirectory, $"{fileName}.received.png");
@@ -142,9 +154,10 @@ internal static class VisualSnapshot
 
 Notes:
 
-- `[CallerFilePath]` is the path at compile time. Tests must run on the machine that built them (true for local runs and for a CI job that builds and tests in one job). If the repo uses deterministic source paths (`PathMap`, `ContinuousIntegrationBuild`) that rewrite it, resolve the source directory from the repo root instead.
+- `[CallerFilePath]` is the path at compile time. Tests must run on the machine that built them. If the repo uses deterministic source paths (`PathMap`, `ContinuousIntegrationBuild`) that rewrite it, resolve the source directory from the repo root instead.
 - Magick.NET's `Width`/`Height` are `uint` in recent versions; older versions use `int`.
 - Keep the tolerance at 2 levels. If a page still differs between runs, find what varies (an animation, a lazy image, a font loading late) and wait for it or mask it, rather than raising the tolerance.
 - Chromium can't capture a full-page screenshot much taller than about 16,000px; split a page that grows past it (several seeded pages, or a screenshot per section) rather than letting it be cut off.
-- The `visual-artifacts` folder sits under `bin`, which is what the CI failure-artifact step collects.
-- Approving: review the received image (and the diff), copy it over the baseline, commit. Approve from a local run or from the CI `test-artifacts` of a failed run; both render in the same container image.
+- The `visual-artifacts` folder sits under `bin`, beside the test results.
+- Approving: review the received image (and the diff), copy it over the baseline, commit. Received images from any machine are approved the same way; all render in the same container image.
+- WebKit and Firefox baselines are approved like Chromium's, but compare each one with the Chromium baseline of the same snapshot first: a difference beyond text rendering and anti-aliasing (a gradient that repeats in bands, a missing background, a shifted layout) is a real bug in that browser, not a baseline to approve.

@@ -52,15 +52,18 @@ public static class DockerAvailability
 
 	public const string SkipReason = "A Docker engine running Linux containers is not available, so the container-backed tests cannot start.";
 
-	// Azure Pipelines sets TF_BUILD=True. Add the CI system's own variable if it differs.
-	public static bool IsRequired { get; } = string.Equals(Environment.GetEnvironmentVariable("TF_BUILD"), "True", StringComparison.OrdinalIgnoreCase);
+	// A build server sets a variable of its own (Azure Pipelines TF_BUILD=True, GitHub Actions GITHUB_ACTIONS=true). There
+	// the tests never skip, so a machine without Docker fails the run rather than passing without testing anything.
+	public static bool IsRequired { get; } =
+		string.Equals(Environment.GetEnvironmentVariable("TF_BUILD"), "True", StringComparison.OrdinalIgnoreCase)
+		|| string.Equals(Environment.GetEnvironmentVariable("GITHUB_ACTIONS"), "true", StringComparison.OrdinalIgnoreCase);
 
 	public static bool IsAvailable => IsRequired || _isEngineReachable.Value;
 
 	public static void EnsureEngineReachable()
 	{
 		if (!_isEngineReachable.Value)
-			throw new InvalidOperationException($"{SkipReason} The tests are not skipped in CI, so the agent must provide one.");
+			throw new InvalidOperationException($"{SkipReason} The tests are not skipped on a build server, so it must provide one.");
 	}
 
 	private static bool Probe()

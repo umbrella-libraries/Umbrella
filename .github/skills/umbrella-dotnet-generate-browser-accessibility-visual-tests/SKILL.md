@@ -1,6 +1,6 @@
 ---
 name: umbrella-dotnet-generate-browser-accessibility-visual-tests
-description: 'Generate Playwright browser tests for one page of an ASP.NET Core or Blazor site: a guarded page load, an axe accessibility gate that fails on serious and critical violations or, for sites with existing violations, on any not in an approved baseline of known violations, and a masked, animation-free visual regression test with per-OS baselines and a reviewed approval workflow. Use after umbrella-dotnet-scaffold-browser-test-host has set up the browser test project.'
+description: 'Generate Playwright browser tests for one page of an ASP.NET Core or Blazor site: a guarded page load, an axe accessibility gate that fails on serious and critical violations or, for sites with existing violations, on any not in an approved baseline of known violations, and a masked, animation-free visual regression test with baselines for each browser (Chromium, WebKit and Firefox) and a reviewed approval workflow. Use after umbrella-dotnet-scaffold-browser-test-host has set up the browser test project.'
 ---
 
 # Generate Browser Accessibility and Visual Tests
@@ -63,7 +63,7 @@ Choose a page-specific locator: an element only this page renders, ideally with 
 WebAssembly renders a prerendered component again and replaces its elements, so axe or a screenshot taken too early sees elements that are about to disappear. Reuse the repo's helper for this if one exists (the journey tests use the same wait); otherwise create one in the shared folder:
 
 1. Before navigating, add an init script that marks the page's elements (for example `main *`) with `data-prerendered` on `DOMContentLoaded` (`_ = await Page.AddInitScriptAsync(...)`).
-2. After navigating, wait for `document.readyState !== 'loading'`, then for `<locator>:not([data-prerendered])` with a generous timeout (60 seconds on a slow CI agent), then for network idle.
+2. After navigating, wait for `document.readyState !== 'loading'`, then for `<locator>:not([data-prerendered])` with a generous timeout (60 seconds on a slow machine), then for network idle.
 3. Run axe and take the screenshot only after that.
 
 ## Step 3 -- Replace heavy embedded content
@@ -141,6 +141,8 @@ In either mode, when the gate fails on a new defect (missing labels, low contras
 
 ## Step 5 -- Visual regression test
 
+Name every visual test `<Subject>_MatchesVisualBaseline`, and nothing else with that suffix, so the visual tests can be picked out on their own with `--filter-method '*_MatchesVisualBaseline'`, for example to check them in WebKit and Firefox. Keep accessibility checks and other assertions in tests of their own: they run in Chromium, and axe evaluates the DOM rather than pixels, so another browser adds nothing to them.
+
 Take a full-page screenshot with animations disabled and the caret hidden, masking content that legitimately changes between runs (copyright years, dates, relative times, random or rotating content, counters):
 
 ```csharp
@@ -173,14 +175,15 @@ Rules:
 
 ## Step 6 -- Approve the baselines
 
-The first run fails with a missing baseline and writes `<name>.<viewport>.<platform>.received.png` to the artifacts folder (for example `bin\Debug\<tfm>\visual-artifacts`). A changed page writes `received`, `expected` and `diff` images. Baselines are never updated automatically.
+The first run fails with a missing baseline and writes `<name>.<viewport>.<platform>.received.png` (`<name>.<viewport>.<browser>.<platform>.received.png` in WebKit or Firefox) to the artifacts folder (for example `bin\Debug\<tfm>\visual-artifacts`). A changed page writes `received`, `expected` and `diff` images. Baselines are never updated automatically.
 
 Approval workflow, to describe to the user rather than perform silently:
 
 1. Review the received image against the expected image and the diff. Confirm every difference is intended.
 2. Copy the received image over the baseline in the source tree (for example `Visual\Snapshots\<name>.<platform>.png`) and commit it as a normal, reviewed change.
-3. There is one baseline per snapshot, and a local run renders exactly what CI does, because the browser runs in the same pinned container image on both. Approve from the local run; don't push to let CI generate it. A CI failure's received images (for example in the `test-artifacts` artifact) are the same images and are approved the same way.
-4. If a received image comes from a browser launched outside the container (the setup predates it, or someone ran a local Chromium), don't approve it: fix the setup first (`umbrella-dotnet-scaffold-browser-test-host`, `references/remote-browser.md`).
+3. There is one baseline per snapshot and browser, and a local run renders exactly what any other machine does, because the browser runs in the same pinned container image everywhere. Approve from a local run. Received images from another machine's failed run are the same images and are approved the same way.
+4. Approve each browser's baselines from a run in that browser (`BROWSER=webkit` or `BROWSER=firefox`; `umbrella-dotnet-scaffold-browser-test-host` Step 6). Before approving a WebKit or Firefox image, compare it with the Chromium baseline of the same snapshot. Small differences in text rendering and anti-aliasing are expected; anything else (a background gradient repeating in bands, a missing background or border, a shifted layout) is a bug in that browser to report and fix in the app's styles, not a baseline to approve.
+5. If a received image comes from a browser launched outside the container (the setup predates it, or someone ran a local Chromium), don't approve it: fix the setup first (`umbrella-dotnet-scaffold-browser-test-host`, `references/remote-browser.md`).
 
 Do not copy a received image you have not looked at, and do not commit a baseline of an error page.
 

@@ -73,7 +73,7 @@ Recommendation rules:
 
 When SQL Server migrations or deployment-script coverage are relevant, also capture:
 
-- pipeline script generation commands, migration ranges and options (especially `--idempotent`), plus the SQL execution runner and its batch/error handling;
+- how the deployment's migration script is generated (command, migration range and options, especially `--idempotent`), plus the SQL execution runner and its batch/error handling;
 - custom SQL in `Up` and `Down` that copies then drops columns, references objects absent after migration/rollback, or defines batch-first views/procedures/triggers;
 - whether such SQL uses a Unicode `EXEC`/`sp_executesql` wrapper with correct quote escaping;
 - whether existing tests only call `MigrateAsync`/`EnsureCreated` or start a factory, versus execute the generated deployment script on SQL Server;
@@ -92,7 +92,7 @@ List all required options and external services created during startup:
 
 For each external dependency, recommend one treatment and give the reason:
 
-- **real service**: a test tenant, sandbox or test environment the tests can call reliably, with settings from CI secret variables; read-only unless the tests own the instance;
+- **real service**: a test tenant, sandbox or test environment the tests can call reliably, with settings from environment variables; read-only unless the tests own the instance;
 - **emulator or container**: SQL Server, Azurite, Redis, a message-bus emulator and similar via Testcontainers;
 - **inert configuration**: an unreachable address or null value, because no tested path needs it to respond;
 - **stub**: a WireMock.Net stub, only when there is no reliable test environment, or there are rate limits, non-deterministic data, side effects or cost.

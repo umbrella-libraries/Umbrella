@@ -139,7 +139,7 @@ Responses written by hand drift from the real shape. Record them instead:
 <None Update="CatalogueApiResponses\*.json" CopyToOutputDirectory="PreserveNewest" />
 ```
 
-6. Read them with `Path.Combine(AppContext.BaseDirectory, "CatalogueApiResponses", fileName)`. Keep file names lowercase; Linux CI is case-sensitive.
+6. Read them with `Path.Combine(AppContext.BaseDirectory, "CatalogueApiResponses", fileName)`. Keep file names lowercase; Linux is case-sensitive.
 7. Document the recording steps in the test README.
 
 ## Step 8 -- Run stub tests in a non-parallel collection
