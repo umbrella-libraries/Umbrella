@@ -59,6 +59,7 @@
     { "name": "umbrella-dotnet-configure-integration-test-isolation", "mode": "mutating", "fixture": "aspnetcore-server", "validations": ["source-scope", "build", "tests"] },
     { "name": "umbrella-dotnet-generate-browser-accessibility-visual-tests", "mode": "mutating", "fixture": "aspnetcore-server", "validations": ["source-scope", "build", "tests"] },
     { "name": "umbrella-dotnet-generate-e2e-journey-tests", "mode": "mutating", "fixture": "blazor-solution", "validations": ["source-scope", "build", "tests"] },
+    { "name": "umbrella-dotnet-generate-passive-security-scan-tests", "mode": "mutating", "fixture": "aspnetcore-server", "validations": ["source-scope", "restore", "build", "tests"] },
     { "name": "umbrella-dotnet-generate-unit-tests", "mode": "mutating", "fixture": "test-solution", "validations": ["source-scope", "build", "tests"] },
     { "name": "umbrella-dotnet-scaffold-browser-test-host", "mode": "mutating", "fixture": "aspnetcore-server", "validations": ["source-scope", "restore", "build", "tests"] },
     { "name": "umbrella-dotnet-scaffold-live-service-tests", "mode": "mutating", "fixture": "aspnetcore-server", "validations": ["source-scope", "build", "tests"] },

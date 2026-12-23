@@ -1,0 +1,4 @@
+interface:
+  display_name: "Generate Passive Security Scan Tests"
+  short_description: "Umbrella workflow for OWASP ZAP passive scan tests"
+  default_prompt: "Use $umbrella-dotnet-generate-passive-security-scan-tests to apply the Generate Passive Security Scan Tests workflow to this solution."

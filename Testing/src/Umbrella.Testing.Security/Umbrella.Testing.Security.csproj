@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+	<PropertyGroup>
+		<TargetFrameworks>net10.0;net11.0</TargetFrameworks>
+	</PropertyGroup>
+
+	<PropertyGroup>
+		<PackageId>Umbrella.Testing.Security</PackageId>
+		<Description>Security testing helpers for xUnit v3: an OWASP ZAP passive scan of a site under test, in ZAP's pinned container image, and a reviewed baseline of accepted findings.</Description>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<PackageReference Include="Testcontainers" />
+		<PackageReference Include="xunit.v3.assert" />
+		<PackageReference Include="xunit.v3.extensibility.core" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<InternalsVisibleTo Include="Umbrella.Testing.Security.Test" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<None Include="..\..\..\icon.png" Pack="true" PackagePath="\" />
+	</ItemGroup>
+
+</Project>

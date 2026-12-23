@@ -9,7 +9,7 @@ description: 'Scaffold a Playwright browser test project for an Umbrella ASP.NET
 
 Set up, once, everything browser tests need: the real app served by Kestrel on a loopback port, a Playwright test project sharing one host per assembly, a base class that makes every page deterministic and keeps the browser on the test site and the hosts the user chose to keep, a browser that runs in Playwright's pinned Linux container image on every machine, in Chromium by default and in WebKit or Firefox when chosen, and an accessibility package and a visual snapshot helper.
 
-Individual tests come later from `umbrella-dotnet-generate-browser-accessibility-visual-tests` (axe and visual baselines) and `umbrella-dotnet-generate-e2e-journey-tests` (multi-page journeys).
+Individual tests come later from `umbrella-dotnet-generate-browser-accessibility-visual-tests` (axe and visual baselines), `umbrella-dotnet-generate-e2e-journey-tests` (multi-page journeys) and `umbrella-dotnet-generate-passive-security-scan-tests` (an OWASP ZAP passive scan of the same host).
 
 ## Preflight
 
