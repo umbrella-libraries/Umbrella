@@ -1,5 +1,6 @@
 @using Umbrella.ApplicationInsights.Browser
 
+<script nonce="@Nonce">@((MarkupString)BrowserAssets.EarlyScript)</script>
 <script async nonce="@Nonce" src="@BrowserAssets.Script" data-relay="@RelayUrl"></script>
 
 @code {

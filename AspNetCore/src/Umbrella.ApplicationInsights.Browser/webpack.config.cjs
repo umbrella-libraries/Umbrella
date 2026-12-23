@@ -42,8 +42,8 @@ module.exports = (_, argv) =>
 			...shared,
 			name: "insights",
 			experiments: { typescript: true },
-			entry: "./src/insights.ts",
-			output: { path: path.resolve(__dirname, "wwwroot/dist"), filename: "insights.js", clean: true },
+			entry: { insights: "./src/insights.ts", early: "./src/early.ts" },
+			output: { path: path.resolve(__dirname, "wwwroot/dist"), filename: "[name].js", clean: true },
 			plugins: [noticesPlugin]
 		},
 		{

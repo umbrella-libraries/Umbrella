@@ -13,12 +13,13 @@ async function start(t, send = () => new Response(), { setup, api = () => new Re
     const calls = [];
     const { document } = window;
     document.cookie = 'ai_authUser=old-user%7Cold-account; path=/';
+    window.Headers = Headers;
     window.Request = Request;
     window.Response = Response;
     window.fetch = async (url, options) => {
-        if (url.startsWith('/api/')) return api(url);
+        if (url !== 'https://portal.test/telemetry/v2/track') return api(url, options);
         const batch = JSON.parse(options.body);
-        calls.push({ url, batch, time: Date.now() });
+        calls.push({ url, batch, headers: new Headers(options.headers), time: Date.now() });
         return send(batch, calls.length);
     };
     setup?.(window);
@@ -262,4 +263,77 @@ test('packaged SDK bounds retries during sustained throttling', async t => {
     sdk.flush();
     await delay(3400);
     assert.equal(attempts, 3);
+});
+
+test('only same-origin API calls propagate the active trace and span', async t => {
+    const requests = [];
+    const { window, sdk, calls } = await start(t, undefined, {
+        api(url, init) {
+            requests.push(new Headers(init?.headers));
+            return new Response();
+        }
+    });
+    window.history.pushState({}, '', '/one');
+    for (const url of ['/api/items', 'https://other.test/api', 'http://portal.test/api', '/telemetry/v2/track']) {
+        await window.fetch(url);
+    }
+    sdk.flush();
+    await delay(60);
+    const all = calls.flatMap(c => c.batch);
+    const view = all.find(e => e.data.baseType === 'PageviewData' && e.data.baseData.name === '/one');
+    const dep = all.find(e => e.data.baseType === 'RemoteDependencyData' && e.data.baseData.name.endsWith('/items'));
+    const [, traceId, spanId] = requests[0].get('traceparent')?.split('-') ?? [];
+    assert.equal(traceId, view.tags['ai.operation.id']);
+    assert.equal(dep.data.baseData.id, '|' + traceId + '.' + spanId + '.');
+    assert.ok(requests[0].get('request-id').includes(traceId));
+    for (const headers of [...requests.slice(1), ...calls.map(c => c.headers)]) {
+        assert.equal(headers.has('traceparent'), false);
+        assert.equal(headers.has('request-id'), false);
+    }
+});
+
+function loadEarly(window) {
+    const script = window.document.createElement('script');
+    script.textContent = readFileSync(new URL('../wwwroot/dist/early.js', import.meta.url), 'utf8');
+    window.document.head.appendChild(script);
+}
+
+test('early errors and history are redacted, attributed and replayed once before live navigation', async t => {
+    const { window, sdk, calls } = await start(t, undefined, { setup(window) {
+        loadEarly(window);
+        loadEarly(window);
+        const error = new window.Error('first ?code=synthetic');
+        window.dispatchEvent(new window.ErrorEvent('error', { error, message: error.message }));
+        window.history.pushState({}, '', '/one?code=synthetic');
+        window.history.replaceState({ n: 1 }, '', window.location.href);
+        const rejection = new window.Event('unhandledrejection');
+        rejection.reason = 'second #synthetic';
+        window.dispatchEvent(rejection);
+        window.history.replaceState({}, '', '/two');
+    } });
+    window.history.pushState({}, '', '/three');
+    sdk.flush();
+    await delay(100);
+    const all = calls.flatMap(c => c.batch);
+    const views = all.filter(e => e.data.baseType === 'PageviewData');
+    const errors = all.filter(e => e.data.baseType === 'ExceptionData');
+    assert.deepEqual(views.map(e => e.data.baseData.name), ['/reset', '/one', '/two', '/three']);
+    assert.equal(errors.length, 2);
+    assertContext(views[0], errors[0], '/reset', undefined);
+    assertContext(views[1], errors[1], '/one', undefined);
+    assert.match(errors[0].data.baseData.exceptions[0].message, /first/);
+    assert.match(errors[1].data.baseData.exceptions[0].message, /second/);
+    assert.doesNotMatch(JSON.stringify(all), /synthetic|old-user/);
+    assert.equal(window.umbrellaInsightsEarly, undefined);
+});
+
+test('early capture bounds errors while retaining the initial and latest pages', async t => {
+    const { calls } = await start(t, undefined, { setup(window) {
+        loadEarly(window);
+        for (let i = 0; i < 100; i++) window.dispatchEvent(new window.ErrorEvent('error', { message: 'failure ' + i }));
+        window.history.pushState({}, '', '/last');
+    } });
+    const all = calls.flatMap(c => c.batch);
+    assert.deepEqual(all.filter(e => e.data.baseType === 'PageviewData').map(e => e.data.baseData.name), ['/reset', '/last']);
+    assert.equal(all.filter(e => e.data.baseType === 'ExceptionData').length, 10);
 });

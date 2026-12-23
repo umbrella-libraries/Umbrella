@@ -5,7 +5,7 @@ using Umbrella.ApplicationInsights.Browser;
 
 namespace Umbrella.AspNetCore.WebUtilities.ApplicationInsights;
 
-/// <summary>Renders a single application-relative SDK script in an MVC or Razor Pages layout.</summary>
+/// <summary>Renders early capture and the application-relative SDK script in an MVC or Razor Pages layout.</summary>
 [HtmlTargetElement("umbrella-application-insights")]
 public sealed class ApplicationInsightsTagHelper : TagHelper
 {
@@ -21,6 +21,12 @@ public sealed class ApplicationInsightsTagHelper : TagHelper
 	{
 		ArgumentNullException.ThrowIfNull(output);
 		string root = ViewContext.HttpContext.Request.PathBase + "/";
+		var early = new TagBuilder("script");
+		if (output.Attributes.TryGetAttribute("nonce", out TagHelperAttribute? nonce))
+			early.Attributes["nonce"] = nonce.Value?.ToString();
+		_ = early.InnerHtml.AppendHtml(BrowserAssets.EarlyScript);
+		_ = output.PreElement.AppendHtml(early);
+
 		output.TagName = "script";
 		output.TagMode = TagMode.StartTagAndEndTag;
 		output.Attributes.SetAttribute("src", root + BrowserAssets.Script);

@@ -1,10 +1,20 @@
 import { generateW3CId, InstrumentEvent, PageViewDataType, PageViewPerformanceDataType } from "@microsoft/applicationinsights-core-js";
 import { ApplicationInsights, type ISenderConfig } from "@microsoft/applicationinsights-web";
+import type { EarlyEvent } from "./early.ts";
 import type { BrowserInsights } from "./bridge.ts";
 import { sanitize, transport } from "./privacy.ts";
 
-// The SDK's delayed auto-route callback can run under a later user and trace.
-// Record each successful URL change synchronously, before the next application log.
+function trackRoute(sdk: ApplicationInsights, path: string, refUri: string): void
+{
+	const context = sdk.core.getTraceCtx(true);
+	if (!context) return;
+	context.traceId = generateW3CId();
+	context.pageName = path;
+	sdk.core.setTraceCtx(context);
+	sdk.trackPageView({ name: path, uri: location.origin + path, refUri, properties: { duration: 0 } });
+}
+
+// Record successful URL changes before the next application log.
 function trackRoutes(sdk: ApplicationInsights): void
 {
 	let previous = location.href;
@@ -16,12 +26,7 @@ function trackRoutes(sdk: ApplicationInsights): void
 		previous = href;
 		try
 		{
-			const context = sdk.core.getTraceCtx(true);
-			if (!context) return;
-			context.traceId = generateW3CId();
-			context.pageName = pathname;
-			sdk.core.setTraceCtx(context);
-			sdk.trackPageView({ name: pathname, uri: href, refUri, properties: { duration: 0 } });
+			trackRoute(sdk, pathname, refUri);
 		}
 		catch
 		{ /* Telemetry must never interrupt navigation. */ }
@@ -105,6 +110,34 @@ function configureTelemetry(sdk: ApplicationInsights): void
 	});
 }
 
+function replay(sdk: ApplicationInsights, bridge: BrowserInsights, events: EarlyEvent[]): void
+{
+	let previous: string | undefined;
+	for (const event of events)
+	{
+		bridge.identify(event.user);
+		if ("path" in event)
+		{
+			if (previous === undefined)
+			{
+				// The browser may already have navigated by the time the SDK starts.
+				const context = sdk.core.getTraceCtx();
+				if (context) context.pageName = event.path;
+				sdk.trackPageView({ name: event.path, uri: location.origin + event.path });
+			}
+			else trackRoute(sdk, event.path, previous);
+			previous = location.origin + event.path;
+		}
+		else
+		{
+			const error = new Error(event.message);
+			if (event.stack) error.stack = event.stack;
+			sdk.trackException({ exception: error, severityLevel: 3 });
+		}
+	}
+	bridge.identify(null);
+}
+
 function start(script: typeof document.currentScript): void
 {
 	if (!(script instanceof HTMLScriptElement) || window.umbrellaInsights) return;
@@ -112,6 +145,10 @@ function start(script: typeof document.currentScript): void
 	if ((endpoint.origin !== location.origin && endpoint.protocol !== "https:") ||
 		endpoint.username || endpoint.password || endpoint.search || endpoint.hash) return;
 
+	// The SDK compares hosts. Also exclude a different scheme and the configured relay.
+	const escape = (value: string) => value.replace(/[.*+?^$()|[\]\\]/g, "\\$&");
+	const relay = new RegExp("^" + escape(endpoint.href) + "/?(?:[?#]|$)", "i");
+	const otherOrigins = new RegExp("^(?!" + escape(location.origin) + "/)", "i");
 	const sender: Pick<ISenderConfig, "alwaysUseXhrOverride" | "httpXHROverride"> = {
 		alwaysUseXhrOverride: true,
 		httpXHROverride: transport(endpoint.href)
@@ -126,8 +163,9 @@ function start(script: typeof document.currentScript): void
 			AppInsightsCfgSyncPlugin: { blkCdnCfg: true, cfgUrl: "", syncMode: 0 }
 		},
 		enableAutoRouteTracking: false, overridePageViewDuration: true, enableUnhandledPromiseRejectionTracking: true,
-		excludeRequestFromAutoTrackingPatterns: [endpoint.href, "/_content/Umbrella.ApplicationInsights.Browser/"],
-		disableCorrelationHeaders: true,
+		excludeRequestFromAutoTrackingPatterns: [relay, /\/_content\/Umbrella\.ApplicationInsights\.Browser\//i],
+		enableCorsCorrelation: false,
+		correlationHeaderExcludePatterns: [relay, otherOrigins],
 		enableSessionStorageBuffer: false, maxBatchSizeInBytes: 16000, maxBatchInterval: 5000,
 		...sender,
 		isBeaconApiDisabled: true, onunloadDisableBeacon: true, onunloadDisableFetch: true
@@ -161,7 +199,9 @@ function start(script: typeof document.currentScript): void
 			void sdk.flush();
 		}
 	});
-	sdk.trackPageView({ name: location.pathname, uri: location.href });
+	const early = window.umbrellaInsightsEarly?.drain();
+	if (early?.length) replay(sdk, window.umbrellaInsights, early);
+	else sdk.trackPageView({ name: location.pathname, uri: location.href });
 	trackRoutes(sdk);
 	window.dispatchEvent(new Event("umbrella-insights-ready"));
 }

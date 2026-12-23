@@ -23,7 +23,11 @@ const logs: { identity: string | null; args: LogArguments }[] = [];
 function deliver()
 {
 	const sdk = window.umbrellaInsights;
-	if (!sdk) return;
+	if (!sdk)
+	{
+		window.umbrellaInsightsEarly?.identify(identity);
+		return;
+	}
 	try
 	{
 		for (const entry of logs.splice(0))
