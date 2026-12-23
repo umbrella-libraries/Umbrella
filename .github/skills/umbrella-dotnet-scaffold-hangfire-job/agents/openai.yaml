@@ -1,0 +1,4 @@
+interface:
+  display_name: "Scaffold a Hangfire Job"
+  short_description: "Add a recurring job to an Umbrella server"
+  default_prompt: "Use $umbrella-dotnet-scaffold-hangfire-job to schedule an existing operation in this server."

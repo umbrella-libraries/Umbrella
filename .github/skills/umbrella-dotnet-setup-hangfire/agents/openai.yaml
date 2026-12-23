@@ -1,0 +1,4 @@
+interface:
+  display_name: "Set Up Hangfire"
+  short_description: "Configure Hangfire in an Umbrella server"
+  default_prompt: "Use $umbrella-dotnet-setup-hangfire to configure SQL-backed Hangfire and its admin dashboard in this server."
