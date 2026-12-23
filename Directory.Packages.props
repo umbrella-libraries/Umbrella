@@ -8,7 +8,7 @@
     <PackageVersion Include="Azure.Extensions.AspNetCore.DataProtection.Blobs" Version="1.5.5" Condition="'$(TargetFramework)' == 'net11.0'" />
     <PackageVersion Include="Azure.Extensions.AspNetCore.DataProtection.Keys" Version="1.6.5" Condition="'$(TargetFramework)' == 'net10.0'" />
     <PackageVersion Include="Azure.Extensions.AspNetCore.DataProtection.Keys" Version="1.6.5" Condition="'$(TargetFramework)' == 'net11.0'" />
-    <PackageVersion Include="Azure.Core" Version="1.60.0" />
+    <PackageVersion Include="Azure.Core" Version="1.65.1" />
     <PackageVersion Include="Azure.Identity" Version="1.21.0" Condition="'$(TargetFramework)' == 'net10.0'" />
     <PackageVersion Include="Azure.Identity" Version="1.21.0" Condition="'$(TargetFramework)' == 'net11.0'" />
     <PackageVersion Include="Azure.Messaging.ServiceBus" Version="7.21.0" Condition="'$(TargetFramework)' == 'net10.0'" />
@@ -23,7 +23,7 @@
     <PackageVersion Include="CommunityToolkit.Diagnostics" Version="8.4.2" />
     <PackageVersion Include="CommunityToolkit.HighPerformance" Version="8.4.2" />
     <PackageVersion Include="CommunityToolkit.Maui" Version="16.0.0" Condition="'$(TargetFramework)' == 'net10.0'" />
-    <PackageVersion Include="CommunityToolkit.Maui" Version="17.0.0" Condition="'$(TargetFramework)' == 'net11.0'" />
+    <PackageVersion Include="CommunityToolkit.Maui" Version="18.0.0" Condition="'$(TargetFramework)' == 'net11.0'" />
     <PackageVersion Include="CommunityToolkit.Mvvm" Version="8.4.2" />
     <PackageVersion Include="CsvHelper" Version="34.1.0" />
     <PackageVersion Include="DistributedLock.Redis" Version="1.1.1" />
@@ -117,7 +117,7 @@
     <PackageVersion Include="Microsoft.Extensions.ObjectPool" Version="11.0.1" Condition="'$(TargetFramework)' == 'net11.0'" />
     <PackageVersion Include="Microsoft.Extensions.ObjectPool" Version="10.0.16" Condition="'$(TargetFramework)' == 'netstandard2.0'" />
     <PackageVersion Include="Microsoft.Extensions.ObjectPool" Version="10.0.16" Condition="'$(TargetFramework)' == 'net462'" />
-    <PackageVersion Include="Microsoft.Graph" Version="6.12.0" />
+    <PackageVersion Include="Microsoft.Graph" Version="6.13.0" />
     <PackageVersion Include="Microsoft.IdentityModel.Protocols.OpenIdConnect" Version="8.25.0" />
     <PackageVersion Include="Microsoft.Maui.Controls" Version="10.0.130" Condition="'$(TargetFramework)' == 'net10.0'" />
     <PackageVersion Include="Microsoft.Maui.Controls" Version="11.0.20" Condition="'$(TargetFramework)' == 'net11.0'" />
@@ -142,9 +142,9 @@
     <PackageVersion Include="Riok.Mapperly" Version="4.3.1" />
     <PackageVersion Include="SkiaSharp" Version="4.159.0" />
     <PackageVersion Include="SkiaSharp.NativeAssets.Linux" Version="4.159.0" />
-    <PackageVersion Include="StackExchange.Redis" Version="3.5.0" Condition="'$(TargetFramework)' == 'netstandard2.0'" />
-    <PackageVersion Include="StackExchange.Redis" Version="3.5.0" Condition="'$(TargetFramework)' == 'net10.0'" />
-    <PackageVersion Include="StackExchange.Redis" Version="3.5.0" Condition="'$(TargetFramework)' == 'net11.0'" />
+    <PackageVersion Include="StackExchange.Redis" Version="3.6.0" Condition="'$(TargetFramework)' == 'netstandard2.0'" />
+    <PackageVersion Include="StackExchange.Redis" Version="3.6.0" Condition="'$(TargetFramework)' == 'net10.0'" />
+    <PackageVersion Include="StackExchange.Redis" Version="3.6.0" Condition="'$(TargetFramework)' == 'net11.0'" />
     <PackageVersion Include="System.Buffers" Version="4.6.1" />
     <PackageVersion Include="System.CommandLine" Version="3.0.1" />
     <PackageVersion Include="System.ComponentModel.Annotations" Version="5.0.0" />
@@ -166,7 +166,7 @@
     <PackageVersion Include="Testcontainers.MsSql" Version="4.17.0" />
     <PackageVersion Include="Testcontainers.Redis" Version="4.17.0" />
     <PackageVersion Include="Testcontainers.ServiceBus" Version="4.17.0" />
-    <PackageVersion Include="Tomlyn" Version="2.11.2" />
+    <PackageVersion Include="Tomlyn" Version="2.11.6" />
     <PackageVersion Include="xunit.v3.assert" Version="4.0.4" />
     <PackageVersion Include="xunit.v3.extensibility.core" Version="4.0.4" />
     <PackageVersion Include="xunit.v3.mtp-v2" Version="4.0.4" />
