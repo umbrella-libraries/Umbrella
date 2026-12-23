@@ -18,35 +18,18 @@ type LogArguments = Parameters<BrowserInsights["log"]>;
 // Loaded independently after interactive render. Never wait for the SDK.
 let current: string | undefined;
 let identity: string | null = null;
-const logs: { identity: string | null; args: LogArguments }[] = [];
 
-function deliver()
+function applyIdentity()
 {
-	const sdk = window.umbrellaInsights;
-	if (!sdk)
-	{
-		window.umbrellaInsightsEarly?.identify(identity);
-		return;
-	}
-	try
-	{
-		for (const entry of logs.splice(0))
-		{
-			sdk.identify(entry.identity);
-			sdk.log(...entry.args);
-		}
-	}
-	finally
-	{
-		sdk.identify(identity);
-	}
+	const target = window.umbrellaInsights ?? window.umbrellaInsightsEarly;
+	target?.identify(identity);
 }
 
 window.addEventListener("umbrella-insights-ready", () =>
 {
 	try
 	{
-		deliver();
+		applyIdentity();
 	}
 	catch
 	{ /* Never propagate a failed SDK call into window.onerror. */ }
@@ -56,18 +39,20 @@ export function attach(owner: string): void
 {
 	current = owner;
 	identity = null;
-	deliver();
+	applyIdentity();
 }
 
 export function identify(owner: string, id: string | null): void
 {
 	if (owner !== current) return;
 	identity = id;
-	deliver();
+	applyIdentity();
 }
 
 export function log(...args: LogArguments): void
 {
-	if (logs.length < 50) logs.push({ identity, args });
-	deliver();
+	// Only early capture can assign buffered logs to the original navigation.
+	// Once it expires, drop logs until the SDK can supply a live operation.
+	const target = window.umbrellaInsights ?? window.umbrellaInsightsEarly;
+	target?.log?.(...args);
 }

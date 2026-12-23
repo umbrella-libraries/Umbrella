@@ -3,6 +3,12 @@ import assert from 'node:assert/strict';
 
 test('delayed SDK preserves identity at log time and ignores superseded circuit callbacks', async () => {
     globalThis.window = new EventTarget();
+    const records = [];
+    let current;
+    window.umbrellaInsightsEarly = {
+        identify(id) { current = id; },
+        log(level, category, message) { records.push([current, message]); }
+    };
     const bridge = await import('../wwwroot/bridge.js');
     bridge.attach('first');
     bridge.identify('first', '42');
@@ -12,8 +18,9 @@ test('delayed SDK preserves identity at log time and ignores superseded circuit 
     bridge.identify('first', 'stale');
     bridge.log(3, 'test', 'second');
     bridge.identify('next', null);
-    const records = [];
-    let current;
+    delete window.umbrellaInsightsEarly;
+    bridge.log(2, 'test', 'no operation');
+    current = 'stale';
     window.umbrellaInsights = {
         identify(id) { current = id; },
         log(level, category, message) { records.push([current, message]); }

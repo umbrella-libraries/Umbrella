@@ -116,7 +116,8 @@ function replay(sdk: ApplicationInsights, bridge: BrowserInsights, events: Early
 	for (const event of events)
 	{
 		bridge.identify(event.user);
-		if ("path" in event)
+		if ("args" in event) bridge.log(...event.args);
+		else if ("path" in event)
 		{
 			if (previous === undefined)
 			{

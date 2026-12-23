@@ -22,7 +22,7 @@ async function start(t, send = () => new Response(), { setup, api = () => new Re
         calls.push({ url, batch, headers: new Headers(options.headers), time: Date.now() });
         return send(batch, calls.length);
     };
-    setup?.(window);
+    await setup?.(window);
     const script = document.createElement('script');
     script.textContent = bundle;
     document.head.appendChild(script);
@@ -336,4 +336,99 @@ test('early capture bounds errors while retaining the initial and latest pages',
     const all = calls.flatMap(c => c.batch);
     assert.deepEqual(all.filter(e => e.data.baseType === 'PageviewData').map(e => e.data.baseData.name), ['/reset', '/last']);
     assert.equal(all.filter(e => e.data.baseType === 'ExceptionData').length, 10);
+});
+
+test('queued Blazor logs keep their original page operations across navigation and sign-out', async t => {
+    let bridge;
+    const { window, sdk, calls } = await start(t, undefined, { async setup(window) {
+        window.history.replaceState({}, '', '/my-avatar?code=synthetic');
+        loadEarly(window);
+        globalThis.window = window;
+        t.after(() => { delete globalThis.window; });
+        bridge = await import('../wwwroot/bridge.js?queued');
+        bridge.attach('first');
+        bridge.identify('first', '1');
+        bridge.log(2, 'test', 'first warning ?token=synthetic');
+        bridge.log(3, 'test', 'first exception', 'System.Exception: failed ?code=synthetic');
+        window.history.pushState({}, '', '/career-guide');
+        bridge.identify('first', '2');
+        bridge.log(2, 'test', 'next warning');
+        bridge.identify('first', null);
+    } });
+    window.dispatchEvent(new window.Event('umbrella-insights-ready'));
+    bridge.log(2, 'test', 'live warning');
+    sdk.flush();
+    await delay(80);
+    const all = calls.flatMap(c => c.batch);
+    const views = all.filter(e => e.data.baseType === 'PageviewData');
+    const logs = all.filter(e => ['MessageData', 'ExceptionData'].includes(e.data.baseType));
+    assert.deepEqual(views.map(e => e.data.baseData.name), ['/my-avatar', '/career-guide']);
+    assert.notEqual(views[0].tags['ai.operation.id'], views[1].tags['ai.operation.id']);
+    assert.deepEqual(logs.map(e => (e.data.baseData.message ?? e.data.baseData.exceptions[0].message).trim()),
+        ['first warning', 'first exception', 'next warning', 'live warning']);
+    for (const [i, page, user] of [[0, 0, '1'], [1, 0, '1'], [2, 1, '2'], [3, 1, undefined]]) {
+        assert.equal(logs[i].tags['ai.operation.name'], views[page].data.baseData.name);
+        assert.equal(logs[i].tags['ai.operation.id'], views[page].tags['ai.operation.id']);
+        assert.equal(logs[i].tags['ai.user.authUserId'], user);
+    }
+    assert.doesNotMatch(JSON.stringify(all), /synthetic/);
+});
+
+test('bounded replay keeps initial logs and evicts old pages with their own logs', async t => {
+    const { calls } = await start(t, undefined, { setup(window) {
+        loadEarly(window);
+        const early = window.umbrellaInsightsEarly;
+        early.log(2, 'test', 'initial');
+        for (let i = 1; i <= 32; i++) {
+            window.history.pushState({}, '', '/page-' + i);
+            early.log(2, 'test', 'page-' + i);
+        }
+        for (let i = 0; i < 100; i++) early.log(2, 'test', 'extra-' + i);
+    } });
+    const all = calls.flatMap(c => c.batch);
+    const views = all.filter(e => e.data.baseType === 'PageviewData');
+    const logs = all.filter(e => e.data.baseType === 'MessageData');
+    assert.equal(views.length, 30);
+    assert.equal(logs.length, 47); // 50 accepted, then three old page logs evicted.
+    assert.equal(logs[0].data.baseData.message, 'initial');
+    assert.equal(logs[1].data.baseData.message, 'page-4');
+    for (const [i, view] of views.entries()) {
+        assert.equal(logs[i].tags['ai.operation.id'], view.tags['ai.operation.id']);
+    }
+});
+
+test('expired early capture never replays unassignable Blazor logs on a later page', async t => {
+    let bridge;
+    const { calls, sdk } = await start(t, undefined, { async setup(window) {
+        globalThis.window = window;
+        t.after(() => { delete globalThis.window; });
+        let expire;
+        const schedule = window.setTimeout;
+        window.setTimeout = (callback, ms, ...args) => {
+            if (ms === 60000) {
+                expire = callback;
+                return 0;
+            }
+            return schedule(callback, ms, ...args);
+        };
+        loadEarly(window);
+        window.setTimeout = schedule;
+        bridge = await import('../wwwroot/bridge.js?expired');
+        bridge.attach('first');
+        bridge.identify('first', '1');
+        bridge.log(2, 'test', 'before expiry');
+        expire();
+        assert.equal(window.umbrellaInsightsEarly, undefined);
+        bridge.log(2, 'test', 'after expiry');
+        bridge.log(3, 'test', 'late failure', 'System.Exception');
+        window.history.pushState({}, '', '/career-guide');
+    } });
+    bridge.log(2, 'test', 'live');
+    sdk.flush();
+    await delay(80);
+    const all = calls.flatMap(c => c.batch);
+    const logs = all.filter(e => ['MessageData', 'ExceptionData'].includes(e.data.baseType));
+    assert.deepEqual(logs.map(e => e.data.baseData.message), ['live']);
+    assert.equal(logs[0].tags['ai.user.authUserId'], '1');
+    assert.equal(logs[0].tags['ai.operation.name'], '/career-guide');
 });
