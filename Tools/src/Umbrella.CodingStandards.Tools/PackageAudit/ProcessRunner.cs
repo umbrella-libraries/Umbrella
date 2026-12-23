@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Text;
 
 namespace Umbrella.CodingStandards.Tools.PackageAudit;
 
@@ -24,6 +25,9 @@ internal static class ProcessRunners
 			WorkingDirectory = workingDirectory,
 			RedirectStandardError = true,
 			RedirectStandardOutput = true,
+			// MSBuild and npm write UTF-8 whatever the console's code page is.
+			StandardErrorEncoding = Encoding.UTF8,
+			StandardOutputEncoding = Encoding.UTF8,
 			UseShellExecute = false
 		};
 

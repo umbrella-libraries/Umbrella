@@ -1,3 +1,6 @@
+using System.Net.Sockets;
+using System.Text;
+using NuGet.Protocol;
 using Umbrella.CodingStandards.Tools.PackageAudit;
 
 namespace Umbrella.CodingStandards.Tools.Test;
@@ -10,6 +13,9 @@ public sealed class PackageAuditTest : IDisposable
 {
 	private const string YamlAdvisory = "GHSA-r5w3-c3gf-w53h";
 	private const string NpmAdvisory = "GHSA-3ppc-4f35-3m26";
+
+	private const string AuditSourceConfig = """<configuration><packageSources><clear /></packageSources><auditSources><clear /><add key="audit" value="https://audit.example/v3/index.json" /></auditSources></configuration>""";
+	private const string NoAuditSourceConfig = """<configuration><packageSources><clear /></packageSources><auditSources><clear /></auditSources></configuration>""";
 
 	private static readonly DateOnly _today = new(2026, 12, 23);
 
@@ -163,6 +169,107 @@ public sealed class PackageAuditTest : IDisposable
 	}
 
 	[Fact]
+	public async Task NuGetPackageSourcesWithoutVulnerabilityDataFail()
+	{
+		await WriteSolutionAsync(AssetsFrom(Path.Combine(_root, "feed")));
+		await WriteAsync("nuget.config", NoAuditSourceConfig);
+
+		string problem = Assert.Single((await AuditAsync()).Problems);
+
+		Assert.StartsWith("NuGet: Example couldn't be audited.", problem, StringComparison.Ordinal);
+		Assert.Contains("auditSources", problem, StringComparison.Ordinal);
+	}
+
+	[Theory]
+	[InlineData(HttpStatusCode.OK, "VulnerabilityInfo/6.7.0", true)]
+	[InlineData(HttpStatusCode.OK, "PackageBaseAddress/3.0.0", false)]
+	[InlineData(HttpStatusCode.Unauthorized, "VulnerabilityInfo/6.7.0", false)]
+	public async Task NuGetAPackageSourceMustOfferVulnerabilityDataWhenThereAreNoAuditSources(HttpStatusCode status, string resource, bool audited)
+	{
+		using var feed = new HttpListener();
+		string url = StartFeed(feed, status, resource);
+		await WriteSolutionAsync(AssetsFrom(Path.Combine(_root, "feed"), url));
+		await WriteAsync("nuget.config", NoAuditSourceConfig);
+
+		PackageAuditResult result = await AuditAsync();
+
+		Assert.Equal(audited, result.Succeeded);
+
+		if (status is not HttpStatusCode.OK)
+			Assert.Contains($"{url} can't be read", Assert.Single(result.Problems), StringComparison.Ordinal);
+
+		// NuGet asks no credential provider to sign in to a feed without it.
+		Assert.NotNull(HttpHandlerResourceV3.CredentialService);
+	}
+
+	[Fact]
+	public async Task NuGetAProjectWithoutPackagesNeedsNoVulnerabilityData()
+	{
+		await WriteSolutionAsync("""
+			{
+			  "libraries": { "Another/1.0.0": { "type": "project" } },
+			  "project": { "restore": { "restoreAuditProperties": { "enableAudit": "true", "auditLevel": "low", "auditMode": "all" } } }
+			}
+			""");
+
+		Assert.Empty((await AuditAsync()).Problems);
+	}
+
+	[Fact]
+	public async Task NuGetAProjectTheSolutionDoesNotHaveIsReported()
+	{
+		await WriteSolutionAsync(AssetsWith());
+		await WriteAsync("outside/Outside.csproj", "<Project />");
+
+		PackageAuditResult result = await AuditAsync();
+
+		Assert.True(result.Succeeded);
+		Assert.Equal(["outside/Outside.csproj"], result.UnlistedNuGetProjects);
+		Assert.Contains("##vso[task.logissue type=warning].NET projects not audited, because the solution doesn't have them: outside/Outside.csproj", await ReportAsync(isAzurePipelines: true), StringComparison.Ordinal);
+	}
+
+	[Theory]
+	[InlineData("<Solution>")]
+	[InlineData("not a solution")]
+	public async Task NuGetASolutionThatCannotBeReadFails(string solution)
+	{
+		await WriteAsync("Example.slnx", solution);
+
+		Assert.Contains("Example.slnx can't be listed", Assert.Single((await AuditAsync()).Problems), StringComparison.Ordinal);
+	}
+
+	// Only shows a wrong output encoding when the console's code page isn't UTF-8, as on most Windows computers.
+	[Fact]
+	public async Task NuGetAProjectWithANonAsciiPathIsAudited()
+	{
+		await WriteAsync("Example.slnx", """<Solution><Project Path="Café/Example.csproj" /></Solution>""");
+		await WriteAsync("nuget.config", AuditSourceConfig);
+		await WriteAsync("Café/Example.csproj", """<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup></Project>""");
+		await WriteAsync("Café/obj/project.assets.json", AssetsWith(Log("NU1903")));
+
+		PackageAuditResult result = await AuditAsync();
+
+		Assert.Empty(result.Problems);
+		Assert.Empty(result.UnlistedNuGetProjects);
+		_ = Assert.Single(result.Unaccepted);
+	}
+
+	[Theory]
+	[InlineData(true)]
+	[InlineData(false)]
+	public async Task TheRootDirectoryCanBeGivenBeforeOrAfterTheCommand(bool before)
+	{
+		await WriteSolutionAsync(AssetsWith());
+
+		// The current directory has nothing to audit, so auditing it instead would fail.
+		string[] arguments = before
+			? ["--root-dir", _root, "audit-packages", "--no-restore"]
+			: ["audit-packages", "--no-restore", "--root-dir", _root];
+
+		Assert.Equal(0, await new Main().ExecuteAsync(arguments));
+	}
+
+	[Fact]
 	public async Task NuGetAProjectThatWasNotRestoredFails()
 	{
 		await WriteSolutionAsync(assets: null);
@@ -276,6 +383,46 @@ public sealed class PackageAuditTest : IDisposable
 		_ = await AuditAsync();
 
 		Assert.Equal(["--include=dev", "--include=optional", "--include=peer"], _npmArguments.Where(x => x.StartsWith("--include", StringComparison.Ordinal)));
+	}
+
+	// Offline, npm asks no registry and reports no vulnerabilities.
+	[Fact]
+	public async Task NpmIsNotLeftOffline()
+	{
+		await WriteNpmProjectAsync("web");
+
+		_ = await AuditAsync();
+
+		Assert.Contains("--offline=false", _npmArguments);
+	}
+
+	[Theory]
+	[InlineData("""{ "dependencies": { "minimatch": "3.0.4" } }""", true)]
+	[InlineData("""{ "devDependencies": { "minimatch": "3.0.4" } }""", true)]
+	[InlineData("not JSON", true)]
+	[InlineData("""{ "type": "module", "dependencies": {} }""", false)]
+	public async Task NpmAProjectWithDependenciesAndNoNpmLockFileFails(string manifest, bool fails)
+	{
+		await WriteSolutionAsync(AssetsWith());
+		await WriteAsync("web/package.json", manifest);
+		await WriteAsync("web/yarn.lock", "");
+
+		PackageAuditResult result = await AuditAsync();
+
+		Assert.Equal(!fails, result.Succeeded);
+
+		if (fails)
+			Assert.Contains("web has no npm lock file", Assert.Single(result.Problems), StringComparison.Ordinal);
+	}
+
+	[Fact]
+	public async Task NpmAWorkspaceMemberIsNotFoundAsAProjectOfItsOwn()
+	{
+		await WriteAsync("package.json", "{}");
+		await WriteAsync("package-lock.json", """{ "packages": { "": {}, "packages/a": {} } }""");
+		await WriteAsync("packages/a/package.json", """{ "dependencies": { "minimatch": "3.0.4" } }""");
+
+		Assert.Equal(["."], NpmAuditReader.FindProjects(_root));
 	}
 
 	[Theory]
@@ -410,7 +557,7 @@ public sealed class PackageAuditTest : IDisposable
 	{
 		await WriteNpmPolicyAsync(["missing"], "");
 
-		Assert.Contains("missing has no lock file", Assert.Single((await AuditAsync()).Problems), StringComparison.Ordinal);
+		Assert.Contains("missing has no npm lock file", Assert.Single((await AuditAsync()).Problems), StringComparison.Ordinal);
 	}
 
 	[Fact]
@@ -478,6 +625,7 @@ public sealed class PackageAuditTest : IDisposable
 	private async Task WriteSolutionAsync(string? assets)
 	{
 		await WriteAsync("Example.slnx", """<Solution><Project Path="src/Example/Example.csproj" /></Solution>""");
+		await WriteAsync("nuget.config", AuditSourceConfig);
 		await WriteAsync("src/Example/Example.csproj", """<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup></Project>""");
 
 		if (assets is not null)
@@ -503,16 +651,55 @@ public sealed class PackageAuditTest : IDisposable
 		await File.WriteAllTextAsync(fullPath, content, TestContext.Current.CancellationToken);
 	}
 
+	private static string StartFeed(HttpListener feed, HttpStatusCode status, string resource)
+	{
+		using var freePort = new TcpListener(IPAddress.Loopback, 0);
+		freePort.Start();
+		string address = $"http://localhost:{((IPEndPoint)freePort.LocalEndpoint).Port}/";
+		freePort.Stop();
+
+		feed.Prefixes.Add(address);
+		feed.Start();
+		_ = RespondAsync();
+
+		return $"{address}v3/index.json";
+
+		async Task RespondAsync()
+		{
+			byte[] index = Encoding.UTF8.GetBytes($$"""{ "version": "3.0.0", "resources": [{ "@id": "{{address}}data", "@type": "{{resource}}" }] }""");
+
+			try
+			{
+				while (true)
+				{
+					HttpListenerContext context = await feed.GetContextAsync();
+					context.Response.StatusCode = (int)status;
+					context.Response.ContentType = "application/json";
+					context.Response.Close(index, willBlock: false);
+				}
+			}
+			catch (Exception exc) when (exc is HttpListenerException or ObjectDisposedException)
+			{
+				// The test has finished with it.
+			}
+		}
+	}
+
+	private static string ToJson(string value) => value.Replace("\\", "\\\\", StringComparison.Ordinal);
+
+	private string AssetsFrom(params string[] sources)
+		=> AssetsWith().Replace("\"sources\": {}", $"\"sources\": {{ {string.Join(", ", sources.Select(x => $"\"{ToJson(x)}\": {{}}"))} }}", StringComparison.Ordinal);
+
 	private static string Exception(string package, string advisory, string reviewBy, string? blockedBy = null)
 		=> $$"""{ "package": "{{package}}", "advisories": ["{{advisory}}"], "reason": "Fixed only in a version that breaks the application.", "reviewBy": "{{reviewBy}}"{{(blockedBy is null ? "" : $", \"blockedBy\": \"{blockedBy}\"")}} }""";
 
-	private static string AssetsWith(params string[] logs)
+	private string AssetsWith(params string[] logs)
 		=> AssetsWith(logs, """{ "enableAudit": "true", "auditLevel": "low", "auditMode": "all" }""", "[]");
 
-	private static string AssetsWith(IReadOnlyCollection<string> logs, string audit, string noWarn) => $$"""
+	private string AssetsWith(IReadOnlyCollection<string> logs, string audit, string noWarn) => $$"""
 		{
 		  "libraries": { "YamlDotNet/18.1.0": {}, "YamlDotNet.Other/2.0.0": {} },
-		  "project": { "restore": { "restoreAuditProperties": {{audit}}, "warningProperties": { "noWarn": {{noWarn}} } } },
+		  "project": { "restore": { "configFilePaths": ["{{ToJson(Path.Combine(_root, "nuget.config"))}}"], "sources": {}, "restoreAuditProperties": {{audit}}, "warningProperties": { "noWarn": {{noWarn}} } } },
 		  "logs": [{{string.Join(",", logs)}}]
 		}
 		""";

@@ -1,5 +1,8 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using System.Xml;
+using Microsoft.VisualStudio.SolutionPersistence.Model;
+using Microsoft.VisualStudio.SolutionPersistence.Serializer;
 
 namespace Umbrella.CodingStandards.Tools.PackageAudit;
 
@@ -35,18 +38,29 @@ internal static partial class NuGetAuditReader
 				return new EcosystemAudit([], [$"NuGet: the restore failed, so the packages can't be audited.{Environment.NewLine}{restored.StandardOutput}{restored.StandardError}"]);
 		}
 
-		ProcessOutput listed = await run("dotnet", ["sln", solutionPath, "list"], solutionDirectory, cancellationToken);
+		// Not "dotnet sln list", which writes in the console's code page, and so can lose characters of a path.
+		if (SolutionSerializers.GetSerializerByMoniker(solutionPath) is not { } serializer)
+			return new EcosystemAudit([], [$"NuGet: {Path.GetFileName(solutionPath)} isn't a .sln or .slnx file, so its projects can't be listed."]);
 
-		if (listed.ExitCode is not 0)
-			return new EcosystemAudit([], [$"NuGet: the projects in {Path.GetFileName(solutionPath)} can't be listed.{Environment.NewLine}{listed.StandardOutput}{listed.StandardError}"]);
+		SolutionModel solution;
 
-		string[] projects = [.. listed.StandardOutput
-			.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+		try
+		{
+			solution = await serializer.OpenAsync(solutionPath, cancellationToken);
+		}
+		catch (Exception exc) when (exc is SolutionException or XmlException)
+		{
+			return new EcosystemAudit([], [$"NuGet: the projects in {Path.GetFileName(solutionPath)} can't be listed: {exc.Message}"]);
+		}
+
+		string[] projects = [.. solution.SolutionProjects
+			.Select(x => x.FilePath)
 			.Where(IsProject)
 			.Select(x => Path.GetFullPath(Path.Combine(solutionDirectory, x.Replace('\\', Path.DirectorySeparatorChar))))];
 
 		List<string> problems = [];
 		List<(string Project, PackageVulnerability Vulnerability)> found = [];
+		List<(string Project, string[] ConfigPaths, string[] Sources)> restoredFrom = [];
 
 		if (projects.Length is 0)
 			problems.Add($"NuGet: {Path.GetFileName(solutionPath)} has no projects to audit.");
@@ -86,13 +100,33 @@ internal static partial class NuGetAuditReader
 
 			CheckSettings(name, assets.RootElement, failOn, problems);
 			ReadLogs(name, assets.RootElement, found, problems);
+
+			// Without packages there is nothing to audit, whatever the sources provide.
+			if (HasPackages(assets.RootElement))
+			{
+				JsonElement? settings = Get(Get(assets.RootElement, "project"), "restore");
+
+				restoredFrom.Add((name, GetStrings(settings, "configFilePaths"), GetPropertyNames(settings, "sources")));
+			}
+		}
+
+		// Most projects of a solution share their sources, so ask each set once.
+		foreach (var group in restoredFrom.GroupBy(x => string.Join('\n', [.. x.ConfigPaths, "", .. x.Sources]), StringComparer.Ordinal))
+		{
+			(_, string[] configPaths, string[] sources) = group.First();
+
+			if (await NuGetVulnerabilitySources.FindProblemAsync(configPaths, sources, cancellationToken) is { } problem)
+				problems.Add($"NuGet: {string.Join(", ", group.Select(x => x.Project))} couldn't be audited. {problem}");
 		}
 
 		return new EcosystemAudit(
 			[.. found
 				.GroupBy(x => (x.Vulnerability.Package, x.Vulnerability.AffectedVersion, x.Vulnerability.Advisory))
 				.Select(x => x.First().Vulnerability with { Projects = [.. x.Select(y => y.Project).Distinct().Order(StringComparer.Ordinal)] })],
-			problems);
+			problems)
+		{
+			Projects = projects
+		};
 	}
 
 	public static bool IsProject(string path)
@@ -167,7 +201,8 @@ internal static partial class NuGetAuditReader
 
 			if (severity is null)
 			{
-				// NU1900: a source's vulnerability data couldn't be read. NU1905: no source has any.
+				// NU1900: a source's vulnerability data couldn't be read. NU1905: one of auditSources has none. NuGet doesn't
+				// report that for package sources, which it uses when there are no audit sources: FindProblemAsync does.
 				problems.Add($"NuGet: {project} couldn't be audited ({code}): {message}");
 
 				continue;
@@ -218,6 +253,16 @@ internal static partial class NuGetAuditReader
 
 	private static string? GetString(JsonElement? element, string name)
 		=> Get(element, name) is { ValueKind: JsonValueKind.String } value ? value.GetString() : null;
+
+	private static bool HasPackages(JsonElement assets)
+		=> Get(assets, "libraries") is { ValueKind: JsonValueKind.Object } libraries
+			&& libraries.EnumerateObject().Any(x => GetString(x.Value, "type") is not "project");
+
+	private static string[] GetStrings(JsonElement? element, string name)
+		=> Get(element, name) is { ValueKind: JsonValueKind.Array } values ? [.. values.EnumerateArray().Select(x => x.GetString()).OfType<string>()] : [];
+
+	private static string[] GetPropertyNames(JsonElement? element, string name)
+		=> Get(element, name) is { ValueKind: JsonValueKind.Object } value ? [.. value.EnumerateObject().Select(x => x.Name)] : [];
 
 	private static string ToText(VulnerabilitySeverity severity) => severity.ToString().ToLowerInvariant();
 

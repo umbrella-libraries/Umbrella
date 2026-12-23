@@ -16,20 +16,22 @@ internal sealed class Main
 	public async Task<int> ExecuteAsync(string[] args)
 #pragma warning restore CA1822 // Mark members as static
 	{
-		var outDirOption = new Option<string>("--root-dir", "-r")
+		// Shared with the subcommands, so it can be given before or after their names.
+		var rootDirOption = new Option<string>("--root-dir", "-r")
 		{
-			Description = "The root directory where the files will be copied to."
+			Description = "The repository's root directory: where the files will be copied to, or what audit-packages audits, which defaults to the current directory.",
+			Recursive = true
 		};
 
 		var rootCommand = new RootCommand("The dotnet tool used to install the files used to enforce the Umbrella Coding Standards.")
 		{
-			outDirOption,
-			PackageAuditCommand.Create()
+			rootDirOption,
+			PackageAuditCommand.Create(rootDirOption)
 		};
 
 		rootCommand.SetAction(async parseResult =>
 		{
-			string outputDirectoryPath = parseResult.GetRequiredValue(outDirOption);
+			string outputDirectoryPath = parseResult.GetRequiredValue(rootDirOption);
 
 			foreach (string fileName in _filesToCopy)
 			{

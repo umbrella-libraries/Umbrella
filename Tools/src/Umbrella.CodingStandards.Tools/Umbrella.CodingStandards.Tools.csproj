@@ -19,7 +19,12 @@
 		<PackageReference Include="CommunityToolkit.Diagnostics" />
 		<PackageReference Include="Microsoft.Extensions.DependencyInjection" />
 		<PackageReference Include="Microsoft.Extensions.Hosting" />
+		<PackageReference Include="Microsoft.VisualStudio.SolutionPersistence" />
+		<PackageReference Include="NuGet.Credentials" />
+		<PackageReference Include="NuGet.Protocol" />
 		<PackageReference Include="System.CommandLine" />
+		<!-- Not used directly: NuGet.Protocol brings in a version with known vulnerabilities. -->
+		<PackageReference Include="System.Security.Cryptography.Pkcs" />
 	</ItemGroup>
 
 	<ItemGroup>

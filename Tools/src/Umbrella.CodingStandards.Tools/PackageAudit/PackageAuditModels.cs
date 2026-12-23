@@ -44,6 +44,11 @@ internal sealed record PackageVulnerability(
 internal sealed record EcosystemAudit(IReadOnlyCollection<PackageVulnerability> Vulnerabilities, IReadOnlyCollection<string> Problems)
 {
 	public static EcosystemAudit Empty { get; } = new([], []);
+
+	/// <summary>
+	/// The full paths of the projects the audit covers, or <see langword="null"/> when they couldn't be listed.
+	/// </summary>
+	public IReadOnlyCollection<string>? Projects { get; init; }
 }
 
 /// <summary>
@@ -101,6 +106,7 @@ internal sealed record PackageAuditResult(
 	IReadOnlyCollection<PackageVulnerability> BelowThreshold,
 	IReadOnlyCollection<UnusedException> Unused,
 	IReadOnlyCollection<string> Problems,
+	IReadOnlyCollection<string> UnlistedNuGetProjects,
 	IReadOnlyCollection<string> UnlistedNpmProjects)
 {
 	public bool Succeeded => Unaccepted.Count is 0 && Expired.Count is 0 && Problems.Count is 0;

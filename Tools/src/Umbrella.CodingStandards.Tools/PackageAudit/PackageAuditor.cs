@@ -5,7 +5,7 @@ namespace Umbrella.CodingStandards.Tools.PackageAudit;
 /// </summary>
 internal static class PackageAuditor
 {
-	public static PackageAuditResult Evaluate(EcosystemAudit nuGet, EcosystemAudit npm, PackageAuditPolicy policy, IReadOnlyCollection<string> unlistedNpmProjects, VulnerabilitySeverity failOn, DateOnly today)
+	public static PackageAuditResult Evaluate(EcosystemAudit nuGet, EcosystemAudit npm, PackageAuditPolicy policy, IReadOnlyCollection<string> unlistedNuGetProjects, IReadOnlyCollection<string> unlistedNpmProjects, VulnerabilitySeverity failOn, DateOnly today)
 	{
 		List<PackageVulnerability> unaccepted = [];
 		List<PackageVulnerability> belowThreshold = [];
@@ -36,6 +36,7 @@ internal static class PackageAuditor
 			belowThreshold,
 			[.. GetUnused(PackageEcosystem.NuGet, nuGet, policy), .. GetUnused(PackageEcosystem.Npm, npm, policy)],
 			[.. policy.Problems, .. nuGet.Problems, .. npm.Problems],
+			unlistedNuGetProjects,
 			unlistedNpmProjects);
 	}
 

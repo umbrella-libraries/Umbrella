@@ -8,14 +8,9 @@ namespace Umbrella.CodingStandards.Tools.PackageAudit;
 /// </summary>
 internal static class PackageAuditCommand
 {
-	public static Command Create()
+	/// <param name="rootDirOption">The root command's option. Its value is <see langword="null"/> when it isn't given.</param>
+	public static Command Create(Option<string> rootDirOption)
 	{
-		var rootDirOption = new Option<string>("--root-dir", "-r")
-		{
-			Description = "The repository's root directory.",
-			DefaultValueFactory = _ => Directory.GetCurrentDirectory()
-		};
-
 		var solutionOption = new Option<string?>("--solution", "-s")
 		{
 			Description = "The solution whose projects are audited. Only needed when the root directory has more than one."
@@ -34,7 +29,6 @@ internal static class PackageAuditCommand
 
 		var command = new Command("audit-packages", $"Fails when a NuGet or npm package has a known vulnerability that isn't accepted in {PackageAuditPolicyReader.NuGetPolicyFileName} or {PackageAuditPolicyReader.NpmPolicyFileName}.")
 		{
-			rootDirOption,
 			solutionOption,
 			failOnOption,
 			noRestoreOption
@@ -46,7 +40,7 @@ internal static class PackageAuditCommand
 			var today = DateOnly.FromDateTime(DateTime.UtcNow);
 
 			PackageAuditResult result = await RunAsync(
-				Path.GetFullPath(parseResult.GetRequiredValue(rootDirOption)),
+				Path.GetFullPath(parseResult.GetValue(rootDirOption) ?? Directory.GetCurrentDirectory()),
 				parseResult.GetValue(solutionOption),
 				failOn,
 				restore: !parseResult.GetValue(noRestoreOption),
@@ -89,7 +83,13 @@ internal static class PackageAuditCommand
 
 		EcosystemAudit npm = await NpmAuditReader.ReadAsync(rootDirectory, npmProjects, run, cancellationToken);
 
-		return PackageAuditor.Evaluate(nuGet, npm, policy, [.. foundNpmProjects.Except(npmProjects, StringComparer.OrdinalIgnoreCase)], failOn, today);
+		string[] unlistedNuGetProjects = nuGet.Projects is null
+			? []
+			: [.. FindDotNetFiles(rootDirectory)
+				.Where(NuGetAuditReader.IsProject)
+				.Where(x => !nuGet.Projects.Contains(Path.GetFullPath(Path.Combine(rootDirectory, x)), StringComparer.OrdinalIgnoreCase))];
+
+		return PackageAuditor.Evaluate(nuGet, npm, policy, unlistedNuGetProjects, [.. foundNpmProjects.Except(npmProjects, StringComparer.OrdinalIgnoreCase)], failOn, today);
 	}
 
 	// Solutions first, because they are what --solution takes.

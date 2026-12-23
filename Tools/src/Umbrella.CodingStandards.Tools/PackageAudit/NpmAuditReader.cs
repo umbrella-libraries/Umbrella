@@ -10,13 +10,20 @@ internal static class NpmAuditReader
 	// npm reads the first when a folder has both.
 	private static readonly IReadOnlyCollection<string> _lockFiles = ["npm-shrinkwrap.json", "package-lock.json"];
 
+	private static readonly IReadOnlyCollection<string> _dependencyProperties = ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"];
+
 	/// <summary>
-	/// Finds the npm projects of a repository that doesn't list them: every folder with a manifest and a lock file.
+	/// Finds the npm projects of a repository that doesn't list them: every folder with a manifest and a lock file, and every
+	/// other one whose manifest has dependencies that no lock file above it covers, such as a Yarn or pnpm project. Those
+	/// can't be audited, so they fail the audit rather than being left out.
 	/// </summary>
 	public static IReadOnlyCollection<string> FindProjects(string rootDirectory)
 		=> [.. RepositoryFolders.Enumerate(rootDirectory)
-			.Where(x => File.Exists(Path.Combine(x, "package.json")) && GetLockFile(x) is not null)
-			.Select(x => ToProjectPath(rootDirectory, x))
+			.Where(x => File.Exists(Path.Combine(x, "package.json")))
+			.Select(x => (Directory: x, Project: ToProjectPath(rootDirectory, x)))
+			.Where(x => GetLockFile(x.Directory) is not null
+				|| (HasDependencies(Path.Combine(x.Directory, "package.json")) && FindLockOwner(rootDirectory, x.Project) == x.Project))
+			.Select(x => x.Project)
 			.Order(StringComparer.Ordinal)];
 
 	/// <summary>
@@ -56,14 +63,15 @@ internal static class NpmAuditReader
 
 			if (GetLockFile(directory) is null)
 			{
-				problems.Add($"npm: {project} has no lock file, so its packages can't be audited. If another folder's lock file covers it, set lockOwner to that folder in {PackageAuditPolicyReader.NpmPolicyFileName}.");
+				problems.Add($"npm: {project} has no npm lock file, so its packages can't be audited. If another folder's lock file covers it, set lockOwner to that folder in {PackageAuditPolicyReader.NpmPolicyFileName}. If it isn't one of the repository's own projects, list only those there.");
 
 				continue;
 			}
 
 			// npm exits with an error both when it finds vulnerabilities and when the audit fails, so read what it wrote.
-			// NODE_ENV and npm's own settings can leave out kinds of dependency, so ask for each kind.
-			ProcessOutput output = await run("npm", ["audit", "--json", "--package-lock-only", "--include=dev", "--include=optional", "--include=peer"], directory, cancellationToken);
+			// NODE_ENV and npm's own settings can leave out kinds of dependency, so ask for each kind. When npm is set to work
+			// offline it doesn't ask the registry and reports no vulnerabilities, so turn that off.
+			ProcessOutput output = await run("npm", ["audit", "--json", "--package-lock-only", "--include=dev", "--include=optional", "--include=peer", "--offline=false"], directory, cancellationToken);
 
 			if (!TryRead(project, output.StandardOutput, found))
 				problems.Add($"npm: the audit of {project} failed.{Environment.NewLine}{output.StandardOutput}{output.StandardError}".TrimEnd());
@@ -136,6 +144,24 @@ internal static class NpmAuditReader
 		"high" => VulnerabilitySeverity.High,
 		_ => VulnerabilitySeverity.Critical
 	};
+
+	// A manifest that can't be read might have some.
+	private static bool HasDependencies(string manifest)
+	{
+		try
+		{
+			using var content = JsonDocument.Parse(File.ReadAllText(manifest));
+
+			return content.RootElement.ValueKind is not JsonValueKind.Object
+				|| _dependencyProperties.Any(x => content.RootElement.TryGetProperty(x, out JsonElement dependencies)
+					&& dependencies.ValueKind is JsonValueKind.Object
+					&& dependencies.EnumerateObject().Any());
+		}
+		catch (JsonException)
+		{
+			return true;
+		}
+	}
 
 	private static bool HasWorkspace(string lockFile, string workspace)
 	{

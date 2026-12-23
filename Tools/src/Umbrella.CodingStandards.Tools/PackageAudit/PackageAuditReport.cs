@@ -20,6 +20,7 @@ internal static class PackageAuditReport
 		await WriteSectionAsync("Review due soon", result.Accepted.Where(x => x.Exception.ReviewBy <= today.AddDays(ReviewSoonDays)).Select(x => $"{x.Vulnerability.Package} {x.Vulnerability.Advisory}, by {x.Exception.ReviewBy:yyyy-MM-dd}"), "warning");
 		await WriteSectionAsync("Exceptions no longer needed, to remove", result.Unused.Select(x => $"{x.Ecosystem} {x.Package} {x.Advisory}"), "warning");
 
+		await WriteSectionAsync(".NET projects not audited, because the solution doesn't have them", result.UnlistedNuGetProjects, "warning");
 		await WriteSectionAsync($"npm projects not audited, because {PackageAuditPolicyReader.NpmPolicyFileName} doesn't list them", result.UnlistedNpmProjects, null);
 
 		await writer.WriteLineAsync(result.Succeeded

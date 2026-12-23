@@ -23,7 +23,7 @@ Report selected projects/profile, findings and exceptions, changed files, actual
 
 ## Vulnerable packages
 
-`dotnet tool run umbrella-coding-standards audit-packages` (the `Umbrella.CodingStandards.Tools` dotnet tool) runs `npm audit` for the projects in `umbrella-frontend.json`, from their lock files, and audits the NuGet packages too. It fails on any vulnerability of high or critical severity that the repository hasn't accepted. Without `umbrella-frontend.json` it audits every folder with a manifest and a lock file. If the tool or the command isn't available, run `npm audit` and say that the exceptions weren't checked.
+`dotnet tool run umbrella-coding-standards audit-packages` (the `Umbrella.CodingStandards.Tools` dotnet tool) runs `npm audit` for the projects in `umbrella-frontend.json`, from their lock files, and audits the NuGet packages too. It fails on any vulnerability of high or critical severity that the repository hasn't accepted. Without `umbrella-frontend.json` it audits every folder with a manifest and an npm lock file, and fails on any other manifest with dependencies, such as a Yarn or pnpm project or a vendored library, because it can't audit it. If a manifest isn't one of the repository's own npm projects, list the ones that are in `umbrella-frontend.json`; the audit then only names the others. If the tool or the command isn't available, run `npm audit` and say that the exceptions weren't checked.
 
 For each NPM vulnerability it fails on:
 

@@ -54,7 +54,7 @@ The `Umbrella.CodingStandards.Tools` dotnet tool audits the repository's NuGet a
 dotnet tool run umbrella-coding-standards audit-packages
 ```
 
-`--fail-on` changes the severity, `--solution` chooses between several solutions, and `--no-restore` reads the audit from a restore that has just run. Every project needs `NuGetAuditMode` set to `all`, the default for .NET 10 and later, so set it in `Directory.Build.props` when a project targets an earlier framework. If the repository doesn't have the tool, or its version has no such command, use the NU1901 to NU1904 warnings from `dotnet restore --force` and say that the exceptions weren't checked.
+`--fail-on` changes the severity, `--solution` chooses between several solutions, and `--no-restore` reads the audit from a restore that has just run. Every project needs `NuGetAuditMode` set to `all`, the default for .NET 10 and later, so set it in `Directory.Build.props` when a project targets an earlier framework. At least one source must provide vulnerability data, as nuget.org does: when none of the package sources does, add one that does to `auditSources` in `nuget.config`. Projects outside the solution aren't audited, only named as a warning. If the repository doesn't have the tool, or its version has no such command, use the NU1901 to NU1904 warnings from `dotnet restore --force` and say that the exceptions weren't checked.
 
 For each vulnerability it fails on:
 
