@@ -2,6 +2,7 @@
 
 The following skills are available in `.claude\skills`. Read a skill's `SKILL.md` for full instructions before using it.
 
+- `umbrella-blazor-configure-application-insights` -- "Configure or migrate Application Insights browser telemetry in Blazor Web Apps, standalone Blazor WebAssembly, MVC and Razor Pages with Umbrella’s packaged JavaScript SDK, privacy filters and managed identity relay."
 - `umbrella-blazor-generate-bunit-component-tests` -- Generate bUnit tests for one Blazor component: choose the component with the user, render it with the parameters its real parents pass and its real services, set up strict JavaScript interop, drive it through InvokeAsync and DOM events, query by label, text and ARIA, assert on raised EventCallbacks, parameter objects and interop calls, and prove the tests can fail. Use after umbrella-blazor-scaffold-bunit-test-project has created the bUnit test project.
 - `umbrella-blazor-register-nav-item` -- Add a nav item to the Blazor NavMenu.razor for a new feature, inside the correct AuthorizeView policy block and section, following the existing nav structure.
 - `umbrella-blazor-scaffold-bunit-test-project` -- Create a bUnit component test project for an Umbrella Blazor client: Microsoft.NET.Sdk.Razor with IsTestProject, a centrally versioned bunit 2.x reference chosen by age and target framework support, Moq removed, a reference to the Blazor client project, solution registration, and a first BunitContext smoke test with strict JavaScript interop and real services. Use before generating bUnit component tests.

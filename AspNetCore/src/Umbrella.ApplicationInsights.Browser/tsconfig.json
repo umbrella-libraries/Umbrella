@@ -1,0 +1,23 @@
+{
+	"compileOnSave": false,
+	"compilerOptions": {
+		"esModuleInterop": true,
+		"forceConsistentCasingInFileNames": true,
+		"skipLibCheck": true,
+		"target": "ES2024",
+		"verbatimModuleSyntax": true,
+		"moduleDetection": "force",
+		"strict": true,
+		"noUncheckedIndexedAccess": true,
+		"noImplicitOverride": true,
+		"noFallthroughCasesInSwitch": true,
+		"erasableSyntaxOnly": true,
+		"moduleResolution": "Bundler",
+		"allowImportingTsExtensions": true,
+		"module": "ESNext",
+		"noEmit": true,
+		"lib": [ "ES2024", "DOM", "DOM.Iterable" ],
+		"types": []
+	},
+	"include": [ "src/**/*.ts" ]
+}

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Configure browser Application Insights"
+  short_description: "Packaged browser telemetry and Entra relay"
+  default_prompt: "Use $umbrella-blazor-configure-application-insights to configure the Umbrella browser SDK and relay for this Blazor, MVC or Razor Pages application."

@@ -9,15 +9,17 @@
   },
   "workspaces": [
     "Tools/src/Umbrella.ESLint.Config",
+    "AspNetCore/src/Umbrella.ApplicationInsights.Browser",
     "AspNetCore/src/Umbrella.AspNetCore.Blazor"
   ],
   "scripts": {
     "test": "npm run test --workspaces",
     "test:eslint": "npm run test --workspace @umbrella-libraries/eslint-config",
-    "lint": "npm run lint --workspace umbrella.aspnetcore.blazor",
-    "typecheck": "npm run typecheck --workspace umbrella.aspnetcore.blazor",
-    "build": "npm run build --workspace umbrella.aspnetcore.blazor",
-    "build-release": "npm run build-release --workspace umbrella.aspnetcore.blazor",
+    "lint": "npm run lint --workspace umbrella.aspnetcore.blazor && npm run lint --workspace umbrella.applicationinsights.browser",
+    "typecheck": "npm run typecheck --workspace umbrella.aspnetcore.blazor && npm run typecheck --workspace umbrella.applicationinsights.browser",
+    "build": "npm run build --workspace umbrella.aspnetcore.blazor && npm run build --workspace umbrella.applicationinsights.browser",
+    "build-release": "npm run build-release --workspace umbrella.aspnetcore.blazor && npm run build:insights",
+    "build:insights": "npm run build-release --workspace umbrella.applicationinsights.browser",
     "pack:eslint": "pwsh -NoProfile -File Tools/src/Umbrella.ESLint.Config/scripts/Pack.ps1",
     "test:eslint-package": "node --test Tools/test/Umbrella.ESLint.Config.Test/package.test.cjs"
   },

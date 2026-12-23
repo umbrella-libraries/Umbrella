@@ -1,0 +1,265 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { setTimeout as delay } from 'node:timers/promises';
+import { JSDOM } from 'jsdom';
+
+const bundle = readFileSync(new URL('../wwwroot/dist/insights.js', import.meta.url), 'utf8');
+
+async function start(t, send = () => new Response(), { setup, api = () => new Response() } = {}) {
+    const dom = new JSDOM('<title>Test</title>', { url: 'https://portal.test/reset?code=synthetic', runScripts: 'dangerously' });
+    const { window } = dom;
+    t.after(() => window.close());
+    const calls = [];
+    const { document } = window;
+    document.cookie = 'ai_authUser=old-user%7Cold-account; path=/';
+    window.Request = Request;
+    window.Response = Response;
+    window.fetch = async (url, options) => {
+        if (url.startsWith('/api/')) return api(url);
+        const batch = JSON.parse(options.body);
+        calls.push({ url, batch, time: Date.now() });
+        return send(batch, calls.length);
+    };
+    setup?.(window);
+    const script = document.createElement('script');
+    script.textContent = bundle;
+    document.head.appendChild(script);
+    const sdk = window.umbrellaInsights;
+    assert.ok(sdk);
+    sdk.flush();
+    await delay(100);
+    return { window, sdk, calls };
+}
+
+test('packaged SDK ignores pre-existing authenticated cookies and captures rapid routes once', async t => {
+    const { window, calls, sdk } = await start(t);
+    window.history.replaceState({ counter: 1 }, '', window.location.href);
+    window.history.pushState({}, '', '/one');
+    await delay(10);
+    window.history.pushState({}, '', '/two');
+    window.history.replaceState({ counter: 2 }, '', '/two');
+    await delay(700);
+    sdk.flush();
+    await delay(50);
+    const all = calls.flatMap(c => c.batch);
+    const views = all.filter(e => e.data.baseType === 'PageviewData');
+    assert.deepEqual(views.map(e => e.data.baseData.url), ['/reset', '/one', '/two'].map(p => 'https://portal.test' + p));
+    assert.doesNotMatch(JSON.stringify(all), /old-user|old-account|synthetic|ai.user.authUserId/);
+    sdk.identify('42');
+    sdk.log(2, 'test', 'known');
+    sdk.identify(null);
+    sdk.log(2, 'test', 'anonymous');
+    sdk.flush();
+    await delay(50);
+    const traces = calls.flatMap(c => c.batch).filter(e => e.data.baseType === 'MessageData');
+    assert.deepEqual(traces.map(e => e.tags['ai.user.authUserId']), ['42', undefined]);
+});
+
+function assertContext(view, trace, path, user) {
+    assert.ok(view && trace);
+    assert.equal(view.data.baseData.name, path);
+    assert.equal(view.data.baseData.url, 'https://portal.test' + path);
+    for (const event of [view, trace]) {
+        assert.equal(event.tags['ai.user.authUserId'], user);
+        assert.equal(event.tags['ai.operation.name'], path);
+    }
+    assert.ok(view.tags['ai.operation.id']);
+    assert.equal(view.tags['ai.operation.id'], trace.tags['ai.operation.id']);
+}
+
+test('each rapid route uses the destination path and the identity and operation of its own trace', async t => {
+    const { window, calls, sdk } = await start(t);
+    sdk.identify('42');
+    window.history.pushState({}, '', '/one');
+    window.document.title = 'Page One';
+    sdk.log(2, 'test', 'first');
+    await delay(10);
+    sdk.identify('43');
+    window.history.pushState({}, '', '/two');
+    window.document.title = 'Page Two';
+    sdk.log(2, 'test', 'second');
+    await delay(100);
+    sdk.identify(null);
+    await delay(550);
+    sdk.flush();
+    await delay(50);
+
+    const all = calls.flatMap(c => c.batch);
+    const views = all.filter(e => e.data.baseType === 'PageviewData');
+    const traces = all.filter(e => e.data.baseType === 'MessageData');
+    assert.equal(views.length, 3);
+    assert.deepEqual(traces.map(e => e.data.baseData.message), ['first', 'second']);
+    assertContext(views[1], traces[0], '/one', '42');
+    assertContext(views[2], traces[1], '/two', '43');
+    assert.equal(new Set(views.map(e => e.tags['ai.operation.id'])).size, 3);
+});
+
+test('state-only history changes keep the active operation until a different URL is reached', async t => {
+    const { window, calls, sdk } = await start(t);
+    const { history } = window;
+    history.replaceState({}, '', '/one');
+    await delay(600);
+    sdk.log(2, 'test', 'before');
+    history.replaceState({ n: 1 }, '', '/one');
+    sdk.log(2, 'test', 'after replace');
+    history.pushState({ n: 2 }, '', '/one');
+    sdk.log(2, 'test', 'after push');
+    await delay(600);
+    sdk.flush();
+    await delay(50);
+
+    const all = calls.flatMap(c => c.batch);
+    const views = all.filter(e => e.data.baseType === 'PageviewData');
+    const traces = all.filter(e => e.data.baseType === 'MessageData');
+    assert.equal(views.length, 2);
+    assert.equal(traces.length, 3);
+    assert.ok(traces[0].tags['ai.operation.id']);
+    for (const trace of traces) assert.equal(trace.tags['ai.operation.id'], views[1].tags['ai.operation.id']);
+});
+
+test('overlapping requests keep their initiating view and user through sign-in and account changes', async t => {
+    let release;
+    const pending = new Promise(resolve => { release = resolve; });
+    const { window, sdk, calls } = await start(t, undefined, { api: () => pending.then(() => new Response()) });
+    const anonymous = window.fetch('/api/reset');
+    sdk.identify('42');
+    window.history.pushState({}, '', '/one');
+    const signedIn = window.fetch('/api/items');
+    const concurrent = window.fetch('/api/other');
+    sdk.log(2, 'test', 'after starting requests');
+    await delay(10);
+    sdk.identify('43');
+    window.history.pushState({}, '', '/two');
+    release();
+    await Promise.all([anonymous, signedIn, concurrent]);
+    sdk.flush();
+    await delay(50);
+
+    const all = calls.flatMap(c => c.batch);
+    const dependencies = all.filter(e => e.data.baseType === 'RemoteDependencyData');
+    assert.equal(dependencies.length, 3);
+    const views = all.filter(e => e.data.baseType === 'PageviewData');
+    assertContext(views[1], dependencies.find(e => e.data.baseData.name.endsWith('/items')), '/one', '42');
+    assertContext(views[1], dependencies.find(e => e.data.baseData.name.endsWith('/other')), '/one', '42');
+    assertContext(views[1], all.find(e => e.data.baseType === 'MessageData'), '/one', '42');
+    assertContext(views[0], dependencies.find(e => e.data.baseData.name.endsWith('/reset')), '/reset', undefined);
+});
+
+test('XHR opened before navigation uses the user and operation at send time', { timeout: 3000 }, async t => {
+    const { window, sdk, calls } = await start(t);
+    sdk.identify('42');
+    window.history.pushState({}, '', '/one');
+    const xhr = new window.XMLHttpRequest();
+    xhr.open('GET', 'data:text/plain,ok');
+    const finished = new Promise(resolve => xhr.addEventListener('loadend', resolve, { once: true }));
+
+    sdk.identify('43');
+    window.history.pushState({}, '', '/two');
+    sdk.log(2, 'test', 'sending');
+    xhr.send();
+    sdk.identify(null);
+    window.history.pushState({}, '', '/three');
+    await finished;
+    assert.equal(xhr.status, 200);
+    sdk.flush();
+    await delay(50);
+
+    const events = calls.flatMap(c => c.batch);
+    const view = events.find(e => e.data.baseType === 'PageviewData' && e.data.baseData.name === '/two');
+    const dependency = events.find(e => e.data.baseType === 'RemoteDependencyData');
+    assertContext(view, events.find(e => e.data.baseData.message === 'sending'), '/two', '43');
+    assertContext(view, dependency, '/two', '43');
+    assert.ok(dependency.data.baseData.id.startsWith('|' + view.tags['ai.operation.id'] + '.'));
+});
+
+test('delayed document performance belongs to the initial anonymous view', async t => {
+    const now = Date.now();
+    const timing = {
+        navigationStart: now - 80, domainLookupStart: now - 75, connectEnd: now - 70,
+        requestStart: now - 65, responseStart: now - 50, responseEnd: now - 40,
+        domLoading: now - 30, loadEventEnd: 0
+    };
+    const { window, calls, sdk } = await start(t, undefined, {
+        setup(window) { window.performance.timing = timing; }
+    });
+    sdk.identify('42');
+    window.history.replaceState({}, '', '/welcome');
+    timing.loadEventEnd = Date.now();
+    await delay(350);
+    sdk.flush();
+    await delay(50);
+
+    const all = calls.flatMap(c => c.batch);
+    const views = all.filter(e => e.data.baseType === 'PageviewData');
+    const performance = all.filter(e => e.data.baseType === 'PageviewPerformanceData');
+    assert.equal(performance.length, 1);
+    assertContext(views[0], performance[0], '/reset', undefined);
+    assert.equal(performance[0].data.baseData.url, views[0].data.baseData.url);
+    assert.doesNotMatch(JSON.stringify(all), /synthetic/);
+});
+
+for (const mode of ['popstate capture', 'Navigation API']) {
+    test(`back navigation updates the operation before pre-existing listeners via ${mode}`, { timeout: 3000 }, async t => {
+        let complete;
+        const handled = new Promise(resolve => { complete = resolve; });
+        const { window, sdk, calls } = await start(t, undefined, {
+            setup(window) {
+                // jsdom lacks the Navigation API. Model Chromium's committed-entry
+                // notification followed by an app handler ahead of our popstate hook.
+                const early = mode === 'Navigation API';
+                if (early) window.navigation = new window.EventTarget();
+                window.addEventListener('popstate', () => {
+                    if (early) window.navigation.dispatchEvent(new window.Event('currententrychange'));
+                    window.umbrellaInsights.log(2, 'test', 'back');
+                    complete(window.fetch('/api' + window.location.pathname));
+                }, { capture: early });
+            }
+        });
+        window.history.pushState({}, '', '/one');
+        window.history.pushState({}, '', '/two');
+        window.history.back();
+        await handled;
+        sdk.flush();
+        await delay(50);
+
+        const all = calls.flatMap(c => c.batch);
+        const views = all.filter(e => e.data.baseType === 'PageviewData');
+        assert.equal(views.length, 4);
+        assertContext(views[3], all.find(e => e.data.baseType === 'RemoteDependencyData'), '/one', undefined);
+        assertContext(views[3], all.find(e => e.data.baseType === 'MessageData'), '/one', undefined);
+    });
+}
+
+test('packaged SDK retries just the transient subset and observes Retry-After', async t => {
+    const attempts = [];
+    const { sdk } = await start(t, batch => {
+        if (batch[0].data.baseType !== 'MessageData') return new Response();
+        attempts.push({ messages: batch.map(e => e.data.baseData.message), time: Date.now() });
+        if (attempts.length === 1) {
+            return Response.json({ itemsReceived: 3, itemsAccepted: 1,
+                errors: [{ index: 1, statusCode: 429 }, { index: 2, statusCode: 400 }] },
+                { status: 206, headers: { 'Retry-After': '2' } });
+        }
+        if (attempts.length === 2) return new Response('', { status: 503 });
+        return new Response();
+    });
+    for (const message of ['accepted', 'throttled', 'invalid']) sdk.log(2, 'test', message);
+    sdk.flush();
+    await delay(4400);
+    assert.deepEqual(attempts.map(a => a.messages), [['accepted', 'throttled', 'invalid'], ['throttled'], ['throttled']]);
+    assert.ok(attempts[1].time - attempts[0].time >= 1950);
+});
+
+test('packaged SDK bounds retries during sustained throttling', async t => {
+    let attempts = 0;
+    const { sdk } = await start(t, batch => {
+        if (batch[0].data.baseType !== 'MessageData') return new Response();
+        attempts++;
+        return new Response('', { status: 429, headers: { 'Retry-After': '1' } });
+    });
+    sdk.log(2, 'test', 'throttled');
+    sdk.flush();
+    await delay(3400);
+    assert.equal(attempts, 3);
+});

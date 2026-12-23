@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+	<PropertyGroup>
+		<TargetFrameworks>net10.0;net11.0</TargetFrameworks>
+		<Description>Application Insights browser relay with Azure Monitor authentication and Razor Tag Helper.</Description>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<FrameworkReference Include="Microsoft.AspNetCore.App" />
+		<PackageReference Include="Azure.Core" />
+		<None Include="../../../icon.png" Pack="true" PackagePath="/" />
+		<ProjectReference Include="../Umbrella.ApplicationInsights.Browser/Umbrella.ApplicationInsights.Browser.csproj" />
+	</ItemGroup>
+</Project>

@@ -1,0 +1,7 @@
+@inject BrowserSession Session
+
+@code {
+    /// <inheritdoc />
+    protected override Task OnAfterRenderAsync(bool firstRender)
+        => firstRender ? Session.StartAsync() : Task.CompletedTask;
+}

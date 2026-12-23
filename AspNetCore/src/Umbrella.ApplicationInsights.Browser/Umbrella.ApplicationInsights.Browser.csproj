@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk.Razor">
+	<PropertyGroup>
+		<TargetFrameworks>net10.0;net11.0</TargetFrameworks>
+		<TypeScriptToolsVersion>7.0</TypeScriptToolsVersion>
+		<TypeScriptCompileBlocked>true</TypeScriptCompileBlocked>
+		<Description>Self-hosted browser Application Insights SDK and privacy filters.</Description>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<SupportedPlatform Include="browser" />
+		<None Include="../../../icon.png" Pack="true" PackagePath="/" />
+		<None Include="wwwroot/dist/NOTICE.txt" Pack="true" PackagePath="THIRD-PARTY-NOTICES.txt" />
+	</ItemGroup>
+
+	<Target Name="CheckBrowserBundle" BeforeTargets="Pack;GenerateNuspec" Condition="!Exists('wwwroot/bridge.js') Or !Exists('wwwroot/dist/insights.js') Or !Exists('wwwroot/dist/NOTICE.txt')">
+		<Error Text="Run npm ci and npm run build:insights at the solution root before packing." />
+	</Target>
+</Project>

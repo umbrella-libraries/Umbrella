@@ -8,6 +8,7 @@
     <PackageVersion Include="Azure.Extensions.AspNetCore.DataProtection.Blobs" Version="1.5.5" Condition="'$(TargetFramework)' == 'net11.0'" />
     <PackageVersion Include="Azure.Extensions.AspNetCore.DataProtection.Keys" Version="1.6.5" Condition="'$(TargetFramework)' == 'net10.0'" />
     <PackageVersion Include="Azure.Extensions.AspNetCore.DataProtection.Keys" Version="1.6.5" Condition="'$(TargetFramework)' == 'net11.0'" />
+    <PackageVersion Include="Azure.Core" Version="1.60.0" />
     <PackageVersion Include="Azure.Identity" Version="1.21.0" Condition="'$(TargetFramework)' == 'net10.0'" />
     <PackageVersion Include="Azure.Identity" Version="1.21.0" Condition="'$(TargetFramework)' == 'net11.0'" />
     <PackageVersion Include="Azure.Messaging.ServiceBus" Version="7.21.0" Condition="'$(TargetFramework)' == 'net10.0'" />

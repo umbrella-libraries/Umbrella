@@ -1,0 +1,27 @@
+{
+  "name": "umbrella.applicationinsights.browser",
+  "private": true,
+  "type": "module",
+  "version": "1.0.0",
+  "scripts": {
+    "typecheck": "node typecheck.cjs",
+    "lint": "eslint src --max-warnings 0",
+    "build": "npm run typecheck && npm run lint && webpack --mode development",
+    "build-release": "npm run typecheck && npm run lint && webpack --mode production",
+    "pretest": "npm run build-release",
+    "test": "node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "@microsoft/applicationinsights-core-js": "3.4.8",
+    "@microsoft/applicationinsights-web": "3.4.8"
+  },
+  "devDependencies": {
+    "@umbrella-libraries/eslint-config": "0.0.0",
+    "eslint": "^10.17.0",
+    "jsdom": "31.3.0",
+    "typescript": "npm:@typescript/typescript6@6.0.2",
+    "typescript7": "npm:typescript@7.0.2",
+    "webpack": "5.113.0",
+    "webpack-cli": "7.3.3"
+  }
+}

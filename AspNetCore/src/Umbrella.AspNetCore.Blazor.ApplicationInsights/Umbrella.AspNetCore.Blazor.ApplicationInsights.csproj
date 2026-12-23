@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk.Razor">
+	<PropertyGroup>
+		<TargetFrameworks>net10.0;net11.0</TargetFrameworks>
+		<Description>Interactive Blazor browser telemetry, user attribution and WebAssembly logging.</Description>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<SupportedPlatform Include="browser" />
+		<PackageReference Include="Microsoft.AspNetCore.Components.Authorization" />
+		<PackageReference Include="Microsoft.AspNetCore.Components.Web" />
+		<None Include="../../../icon.png" Pack="true" PackagePath="/" />
+		<ProjectReference Include="../Umbrella.ApplicationInsights.Browser/Umbrella.ApplicationInsights.Browser.csproj" />
+	</ItemGroup>
+</Project>

@@ -37,7 +37,7 @@ List every external dependency found in Preflight with a recommendation and its 
 | Blob storage | `ConnectionStrings:Blobs` | Emulator (Azurite) | Real API, disposable |
 | Catalogue API | `CatalogueApi:BaseUrl`, `CatalogueApi:Key` | Stub (`umbrella-dotnet-scaffold-wiremock-stub`) | Shared data changes, no test instance |
 | Video platform | `VideoApi:BaseUrl`, `VideoApi:Key` | Inert config (unreachable) | Not needed by the tested paths |
-| Telemetry | `ApplicationInsights:ConnectionString` | Inert config (null) | Never needed in tests |
+| Telemetry | `ApplicationInsights:ConnectionString` and `APPLICATIONINSIGHTS_CONNECTION_STRING` | Disable ordinary emitters and relay | For relay tests, use a dedicated host with a fake TokenCredential and capture handler as described in `umbrella-blazor-configure-application-insights`. Allow only the local relay through browser interception. |
 
 Ask the user explicitly what to do for each one: real service, emulator or container, inert config, or stub. Do not point a dependency at an unreachable address, or stub it, without that answer. Record the decisions in the test configuration class's comments and in the test README, together with the app-feature choices from Step 3.
 

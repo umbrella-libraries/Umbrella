@@ -71,6 +71,9 @@ stages:
         targetPath: $(Build.SourcesDirectory)/artifacts/npm
         artifact: npm-packages
 
+    - script: npm test --workspace umbrella.applicationinsights.browser
+      displayName: Bundle and test browser telemetry and license notices
+
     - task: Npm@1
       displayName: NPM Test (Umbrella.AspNetCore.Blazor)
       inputs:

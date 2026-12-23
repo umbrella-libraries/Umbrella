@@ -22,6 +22,7 @@ coverage.json
 /FileSystem/test/Umbrella.FileSystem.Test/images
 node_modules
 **/wwwroot/dist/**
+/AspNetCore/src/Umbrella.ApplicationInsights.Browser/wwwroot/bridge.js
 **/Umbrella.AspNetCore.Blazor/**/*.css
 /.claude/settings.local.json
 /.playwright-mcp/

@@ -1,6 +1,7 @@
 {
   "version": 1,
   "skills": [
+    { "name": "umbrella-blazor-configure-application-insights", "mode": "mutating", "fixture": "blazor-solution", "validations": ["source-scope", "restore", "build", "tests"] },
     { "name": "umbrella-blazor-register-nav-item", "mode": "mutating", "fixture": "blazor-solution", "validations": ["source-scope", "build", "analyzers"] },
     { "name": "umbrella-blazor-scaffold-index-page", "mode": "mutating", "fixture": "blazor-solution", "validations": ["source-scope", "build", "analyzers"] },
     { "name": "umbrella-blazor-scaffold-manage-page", "mode": "mutating", "fixture": "blazor-solution", "validations": ["source-scope", "build", "analyzers"] },

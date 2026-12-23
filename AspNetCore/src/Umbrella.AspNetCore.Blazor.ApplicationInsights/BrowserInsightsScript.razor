@@ -1,0 +1,11 @@
+@using Umbrella.ApplicationInsights.Browser
+
+<script async nonce="@Nonce" src="@BrowserAssets.Script" data-relay="@RelayUrl"></script>
+
+@code {
+    /// <summary>Host CSP nonce.</summary>
+    [Parameter] public string? Nonce { get; set; }
+
+    /// <summary>Base-relative route or explicit HTTPS endpoint.</summary>
+    [Parameter] public string RelayUrl { get; set; } = BrowserAssets.RelayPath;
+}
