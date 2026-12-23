@@ -1,6 +1,6 @@
 ---
 name: umbrella-npm-safe-upgrade
-description: "Analyze or apply NPM upgrades with exclusions, Node and peer compatibility, coordinated toolchain groups, reproducible lockfiles and build verification."
+description: "Analyze or apply NPM upgrades with exclusions, Node and peer compatibility, coordinated toolchain groups, reproducible lockfiles and build verification. Also use to fix a vulnerable NPM package, or to accept one that cannot be upgraded as a tracked exception."
 ---
 
 # Safely Upgrade NPM Packages
@@ -19,6 +19,19 @@ Report selected projects/profile, findings and exceptions, changed files, actual
 4. Analyze resolution in an isolated disposable copy preserving real workspace layout, lock and overrides. Do not rewrite the user's lock during Analyze. Respect the repository's lifecycle-script policy. Record candidate and resolved versions, constraints and required migrations.
 5. Apply accepted groups and regenerate the owning lock. Preserve exclusions, private packages, overrides and intentional differences. No implicit bundler migration, audit-force fix or baseline downgrade. Major/source migrations require the corresponding task scope.
 6. Verify `npm ci`, `npm ls --all`, typecheck, development/release assets, scoped compilation and affected .NET builds. Compare graph failures to baseline. Revert only this operation's failed-group changes, preserving unrelated edits; verify lock/manifest agreement after reverting. Bound retries to inspected alternatives instead of forcing resolution repeatedly.
+7. Run the package audit below. Remove the exceptions it reports as no longer needed, and report anything it fails on.
+
+## Vulnerable packages
+
+`dotnet tool run umbrella-coding-standards audit-packages` (the `Umbrella.CodingStandards.Tools` dotnet tool) runs `npm audit` for the projects in `umbrella-frontend.json`, from their lock files, and audits the NuGet packages too. It fails on any vulnerability of high or critical severity that the repository hasn't accepted. Without `umbrella-frontend.json` it audits every folder with a manifest and a lock file. If the tool or the command isn't available, run `npm audit` and say that the exceptions weren't checked.
+
+For each NPM vulnerability it fails on:
+
+1. Upgrade the package or the one that brings it in, within the groups above. `npm audit fix` without `--force` is a candidate like any other, not a verified fix. An `overrides` entry is acceptable when the parent works with the fixed version: verify the build output, not only the install.
+2. Remove the package if nothing uses it.
+3. Only when neither works, propose an exception to the user, and never add one without their agreement.
+
+Exceptions go in `upgradePolicy.vulnerabilityExceptions`, with the same fields as the NuGet ones: `package`, `advisories`, `reason`, `reviewBy` (the audit fails after it) and optionally `blockedBy`, a package in `excludedPackages` that prevents the fix. `excludedPackages` alone accepts no vulnerability. In the reason, say whether the package ships to the browser or only runs during the build, and what input it reads.
 
 ## Output
 

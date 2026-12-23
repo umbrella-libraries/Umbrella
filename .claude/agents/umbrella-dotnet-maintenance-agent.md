@@ -14,4 +14,4 @@ Primary skill sequence:
 1. `.claude\skills\umbrella-nuget-safe-upgrade\SKILL.md`
 2. `.claude\skills\umbrella-dotnet-standardize-test-projects\SKILL.md`
 
-For NuGet work, read `nuget-upgrade-exclusions.json` first and preserve framework-specific package lines. For test work, analyze before applying changes and report any naming or configuration drift.
+For NuGet work, read `nuget-upgrade-exclusions.json` first and preserve framework-specific package lines. For a vulnerable package, follow the skill's "Vulnerable packages" section: fix it, or propose a tracked exception for the user to agree. For test work, analyze before applying changes and report any naming or configuration drift.

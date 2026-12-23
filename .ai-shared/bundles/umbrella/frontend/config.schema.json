@@ -164,6 +164,53 @@
             },
             "uniqueItems": true
           }
+        },
+        "vulnerabilityExceptions": {
+          "description": "Known vulnerabilities the repository accepts because their fix would break it. Read by `umbrella-coding-standards audit-packages`, which fails on any other high or critical advisory. An upgrade exclusion alone accepts no vulnerability.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "package",
+              "advisories",
+              "reason",
+              "reviewBy"
+            ],
+            "properties": {
+              "package": {
+                "description": "The vulnerable package itself, which is often a transitive dependency.",
+                "type": "string",
+                "minLength": 1
+              },
+              "advisories": {
+                "description": "The IDs of the accepted advisories. A new advisory for the same package still fails the audit.",
+                "type": "array",
+                "minItems": 1,
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "reason": {
+                "description": "Why the fix can't be applied, and why the risk is acceptable until the review date.",
+                "type": "string",
+                "minLength": 1
+              },
+              "reviewBy": {
+                "description": "The last day the exception is valid (yyyy-MM-dd). The audit fails after it.",
+                "type": "string",
+                "format": "date"
+              },
+              "blockedBy": {
+                "description": "The package in excludedPackages that prevents the fix, when one does. The exception stops being valid when that package is no longer excluded.",
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          },
+          "default": []
         }
       }
     },

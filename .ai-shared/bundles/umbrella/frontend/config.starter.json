@@ -34,7 +34,8 @@
   "upgradePolicy": {
     "allowPrerelease": false,
     "excludedPackages": [],
-    "coordinatedGroups": []
+    "coordinatedGroups": [],
+    "vulnerabilityExceptions": []
   },
   "exceptions": []
 }

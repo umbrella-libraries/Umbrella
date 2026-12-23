@@ -2,6 +2,7 @@
   "$schema": "./.claude/skills/umbrella-nuget-safe-upgrade/nuget-upgrade-exclusions.schema.json",
   "packages": [],
   "patterns": [],
+  "vulnerabilityExceptions": [],
   "frameworkCoupledFamilies": [
     "Microsoft.Extensions.",
     "Microsoft.AspNetCore.",

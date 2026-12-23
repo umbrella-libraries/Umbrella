@@ -12,7 +12,7 @@
 		<PackageId>Umbrella.CodingStandards.Tools</PackageId>
 		<PackAsTool>true</PackAsTool>
 		<ToolCommandName>umbrella-coding-standards</ToolCommandName>
-		<Description>Installs the files used to enforce the Umbrella coding standards.</Description>
+		<Description>Installs the files used to enforce the Umbrella coding standards, and audits NuGet and npm packages for known vulnerabilities.</Description>
 	</PropertyGroup>
 
 	<ItemGroup>
@@ -20,6 +20,10 @@
 		<PackageReference Include="Microsoft.Extensions.DependencyInjection" />
 		<PackageReference Include="Microsoft.Extensions.Hosting" />
 		<PackageReference Include="System.CommandLine" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<InternalsVisibleTo Include="Umbrella.CodingStandards.Tools.Test" />
 	</ItemGroup>
 
 	<ItemGroup>

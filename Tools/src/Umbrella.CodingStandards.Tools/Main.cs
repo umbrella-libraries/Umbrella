@@ -2,6 +2,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Xml.Linq;
+using Umbrella.CodingStandards.Tools.PackageAudit;
 
 namespace Umbrella.CodingStandards.Tools;
 
@@ -22,7 +23,8 @@ internal sealed class Main
 
 		var rootCommand = new RootCommand("The dotnet tool used to install the files used to enforce the Umbrella Coding Standards.")
 		{
-			outDirOption
+			outDirOption,
+			PackageAuditCommand.Create()
 		};
 
 		rootCommand.SetAction(async parseResult =>

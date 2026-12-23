@@ -1,6 +1,6 @@
 ---
 name: umbrella-nuget-safe-upgrade
-description: 'Safely analyze and apply NuGet package upgrades in multi-targeted .NET repositories using exclusions, framework-aware version selection, restore checks, and transitive dependency graph validation.'
+description: 'Safely analyze and apply NuGet package upgrades in multi-targeted .NET repositories using exclusions, framework-aware version selection, restore checks, and transitive dependency graph validation. Also use to fix a vulnerable NuGet package, or to accept one that cannot be upgraded as a tracked exception.'
 ---
 
 # NuGet Safe Upgrade
@@ -40,10 +40,48 @@ Package discovery uses the repository's effective NuGet configuration and creden
 7. Return successful, skipped, and blocked packages with override guidance.
 8. After each Apply pass, check the blocked list for lockstep family packages and run a second Apply pass if any are present.
 9. After the final Apply pass, run `dotnet build <solutionPath>` and verify the solution builds cleanly. Report any build failures before declaring the upgrade complete.
+10. Run the package audit (see [Vulnerable packages](#vulnerable-packages)). Remove the exceptions it reports as no longer needed, and report anything it fails on.
 
 ## Version forms
 
 Only plain versions (`1.2.3`, `1.2.3.4`, `1.2.3-preview.1`) are upgraded. A `PackageReference` or `PackageVersion` whose `Version` uses an MSBuild property (such as `$(CmsCoreVersionCommon)` set in an imported `build\DependencyVersions.props`), a version range (`[1.0,2.0)`) or a floating version (`1.*`) goes to `skipped` with a reason, and the run continues with the other packages. Update those properties or versions by hand. Exclusions are checked first, so an excluded package still reports its exclusion reason.
+
+## Vulnerable packages
+
+The `Umbrella.CodingStandards.Tools` dotnet tool audits the repository's NuGet and npm packages, and fails on any known vulnerability of high or critical severity that the repository hasn't accepted. CI can run the same command as a gate.
+
+```powershell
+dotnet tool run umbrella-coding-standards audit-packages
+```
+
+`--fail-on` changes the severity, `--solution` chooses between several solutions, and `--no-restore` reads the audit from a restore that has just run. Every project needs `NuGetAuditMode` set to `all`, the default for .NET 10 and later, so set it in `Directory.Build.props` when a project targets an earlier framework. If the repository doesn't have the tool, or its version has no such command, use the NU1901 to NU1904 warnings from `dotnet restore --force` and say that the exceptions weren't checked.
+
+For each vulnerability it fails on:
+
+1. Upgrade the package, or the package that brings it in. If no parent has a fixed version, pin the fixed version with a `PackageVersion` (`CentralPackageTransitivePinningEnabled`) or a direct reference. Build and test what uses it.
+2. Remove the package if nothing uses it.
+3. Only when neither works, propose an exception to the user. Never add one without their agreement: accepting a risk is their decision.
+
+Exceptions go in `vulnerabilityExceptions` in `nuget-upgrade-exclusions.json`:
+
+```json
+"vulnerabilityExceptions": [
+  {
+    "package": "Example.Transitive",
+    "advisories": ["GHSA-xxxx-xxxx-xxxx"],
+    "reason": "Fixed in 5.0.0, which Example.Parent 3.x can't load. Only parses files in this repository.",
+    "reviewBy": "2027-03-31",
+    "blockedBy": "Example.Parent"
+  }
+]
+```
+
+- **An exclusion accepts nothing by itself.** `packages` and `patterns` say what is held back from upgrades. A new advisory for a held-back package still fails the audit, so someone looks at it.
+- **`blockedBy`** names the exclusion that prevents the fix, so its reason isn't repeated. When that exclusion is removed, the exception fails the audit until it is removed too.
+- **`reason`** says why the fix can't be applied and why the risk is acceptable: what reaches the vulnerable code, and whether the package ships or is only used to build.
+- **`reviewBy`** is the last day the exception is valid. The audit warns for 30 days before it and fails after it. Three to six months is usual; ask the user.
+- Don't use `NuGetAuditSuppress`, or `NoWarn` with an NU190x code. The audit fails on both, because they hide a vulnerability without a review date.
+- When the repository sets `TreatWarningsAsErrors`, an accepted vulnerability still fails every other restore and build. Add `NU1901;NU1902;NU1903;NU1904` to `WarningsNotAsErrors` in `Directory.Build.props`: they stay visible as warnings, and the audit decides what fails.
 
 ## Framework package baselines
 
@@ -127,6 +165,7 @@ powershell -ExecutionPolicy Bypass -File .github\skills\umbrella-nuget-safe-upgr
 ## Safety rules
 
 - Never ignore `nuget-upgrade-exclusions.json`.
+- Never add, extend or widen a vulnerability exception without the user's agreement.
 - The scripts never scan, restore or rewrite files in nested git worktrees or repositories (any subdirectory with its own `.git` file or folder, such as other sessions' `.claude\worktrees\<name>`) or in `.git`, `.claude`, `.agents`, `node_modules`, `bin` and `obj` folders; upgrade each worktree by running from its own root.
 - Never flatten framework-specific versions into a single package version.
 - Never keep a candidate that fails restore.
