@@ -9,15 +9,17 @@ description: 'Generate an OWASP ZAP passive security scan test for an ASP.NET Co
 
 Add one test that scans the site with OWASP ZAP's passive rules and fails when a change introduces a new finding. `Umbrella.Testing.Security` has the scanner and the baseline comparison; this skill adds the test, which only decides what to scan, and the site's reviewed baseline.
 
-A passive scan reads responses. It never submits a form and sends no attacks, so it finds missing headers, weak cookies, gaps in the Content Security Policy, known vulnerable script libraries and leaked information. It doesn't find SQL injection, cross-site scripting or broken access control; say so in the test README, so a green run isn't taken for more than it is.
+A passive scan reads responses. It never submits a form and sends no attacks, so it finds missing headers, weak cookies, gaps in the Content Security Policy, known vulnerable script libraries and leaked information. It doesn't find SQL injection, cross-site scripting or broken access control; say so in the test README, so a green run isn't taken for more than it is. `umbrella-dotnet-generate-active-security-scan-tests` adds a second test that attacks the site and finds the first two.
 
 ## Preflight
 
 1. Read the repo's test README (for example `Test\README.md`) and known-issues backlog if they exist.
 2. Find the factory that serves the site with Kestrel on a loopback port and exposes its address (`ServerAddress`). If there is none, run `umbrella-dotnet-scaffold-browser-test-host` first: ZAP needs a real port, so `TestServer` won't do. The scan uses no browser.
 3. Search for an existing ZAP test or baseline and extend it rather than adding a second.
-4. Check which `Host` names the site accepts. ZAP reaches it as `host.testcontainers.internal` (`ZapPassiveScanner.HostName`), so a site with an `AllowedHosts` list, a canonical host redirect or a site chosen by host name must accept that name in the test host. Change the test host's configuration, not the app's.
+4. Check which `Host` names the site accepts. ZAP reaches it through a relay in the test process, as `umbrella-site.internal` (`ZapPassiveScanner.HostName`) and on another port, so a site with an `AllowedHosts` list, a canonical host redirect or a site chosen by host name must accept that name in the test host. Change the test host's configuration, not the app's.
 5. Confirm external services are stubbed or inert as the repo has decided (`umbrella-dotnet-configure-integration-test-isolation`). ZAP requests every page and follows links, so each page's server-side calls run.
+6. Docker must run on the machine that runs the tests: Docker Desktop, or Docker Engine on Linux. A remote Docker host, rootless Docker, Podman, or a build agent that is itself a container using the host's Docker, can't reach the site. On Linux a firewall such as ufw must let Docker's containers in. The scan says so at once when ZAP's container can't connect.
+7. Turn off rate limiting in the test host. ZAP sends requests far faster than a visitor, and a rate limiter's answer isn't the page. More than one response in a thousand with status 429 or 503 fails the scan. A page whose expected status in the test is 429 or 503 isn't counted.
 
 Never scan a deployed or shared environment. The scanner rejects any address that isn't a loopback one; don't work around that.
 
@@ -43,7 +45,7 @@ List what the scan should request and agree it with the user:
 
 Each path has the status it must answer with, and any other status fails the scan. That is deliberate: a scan of error pages finds little and looks like a good result.
 
-Then choose what ZAP must not follow links to (`ExcludedPaths`, regular expressions matched after the host and port, including the query string). Good candidates are images and fonts, which are most of what pages link to and have nothing for the rules to read, sign-out links, and paths a known issue makes fail. Give the reason for each in a comment. Don't exclude a path because it has findings.
+Then choose what ZAP must not follow links to (`ExcludedPaths`, regular expressions matched against the whole path). Good candidates are images and fonts, which are most of what pages link to and have nothing for the rules to read, sign-out links, and paths a known issue makes fail. Give the reason for each in a comment. ZAP ignores the query string when it matches them, and an excluded page isn't checked even when it is one of the requests, so excluding `/search` leaves out `/search?query=blue` as well. Don't exclude a path because it has findings.
 
 ## Step 3 -- Write the test
 
@@ -53,9 +55,9 @@ public sealed class PassiveSecurityScanTests(IndyRecordsBrowserWebApplicationFac
 {
 	private static readonly string[] _excludedPaths =
 	[
-		"/account/sign-out.*",
+		"/account/sign-out",
 		// Images and fonts have nothing for the rules to read.
-		@".*\.(avif|gif|ico|jpe?g|png|svg|webp|woff2?)(\?.*)?$",
+		@".*\.(avif|gif|ico|jpe?g|png|svg|webp|woff2?)",
 	];
 
 	[IndyRecordsFact]
@@ -91,6 +93,7 @@ public sealed class PassiveSecurityScanTests(IndyRecordsBrowserWebApplicationFac
 - The baseline is `Baselines\site.json` beside the test's source file. Pass `baselineDirectory` when the build remaps source paths (`ContinuousIntegrationBuild` or `PathMap`), because the source file's own path is then not a real one.
 - The timestamp rule (10096) is off by default, because it takes long decimals in stylesheets for dates. Turn off another rule through `DisabledRules` only when it can't give a stable or meaningful result on any site, never to hide a finding, and list 10096 again when you do.
 - Raise `Timeout` (ten minutes by default) for a large site rather than scanning less of it.
+- The scan also fails when more than one of ZAP's requests in a thousand got no answer from the site, because ZAP itself reports success however many did. Find out why the site stopped answering; don't work around it.
 
 ## Step 4 -- Review the first findings
 

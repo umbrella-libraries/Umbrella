@@ -1,6 +1,7 @@
 ﻿using System.Runtime.CompilerServices;
 using System.Text.Encodings.Web;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using Xunit;
 
@@ -14,7 +15,8 @@ namespace Umbrella.Testing.Security;
 /// <para>
 /// The baseline (<c>{name}.json</c>) has an entry for each rule and target: what the rule found, such as a cookie's name
 /// or a script tag. An entry accepts its finding on the paths it lists, or on every path (<c>*</c>), and must say why
-/// (<c>reason</c>): an entry without a reason fails the test, so nothing is accepted without a decision.
+/// (<c>reason</c>): an entry without a reason fails the test, so nothing is accepted without a decision. An entry for a
+/// request other than a <c>GET</c> says so (<c>method</c>), because a form is handled by other code than its page.
 /// </para>
 /// <para>
 /// A missing baseline, a new finding or a fixed one writes the current findings to <c>{name}.received.json</c> in the
@@ -37,6 +39,7 @@ public static partial class SecurityFindingsBaseline
 	{
 		WriteIndented = true,
 		PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+		DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
 		Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
 		RespectNullableAnnotations = true,
 		RespectRequiredConstructorParameters = true,
@@ -99,10 +102,11 @@ public static partial class SecurityFindingsBaseline
 
 	private static Finding[] GetFindings(ZapScanResult result) => [.. result.Alerts
 		.Where(x => !x.Risk.StartsWith("Informational", StringComparison.Ordinal))
-		.SelectMany(x => x.Instances.Select(i => new Finding(x.Rule, x.Name, x.Risk, GetTarget(i), i.Address.AbsolutePath)))
+		.SelectMany(x => x.Instances.Select(i => new Finding(x.Rule, x.Name, x.Risk, GetTarget(i), i.Address.AbsolutePath, GetMethod(i))))
 		.Distinct()
 		.OrderBy(x => x.Rule, StringComparer.Ordinal)
 		.ThenBy(x => x.Target, StringComparer.Ordinal)
+		.ThenBy(x => x.Method, StringComparer.Ordinal)
 		.ThenBy(x => x.Path, StringComparer.Ordinal)];
 
 	private static async Task<AcceptedFinding[]> ReadBaselineAsync(string path, CancellationToken cancellationToken)
@@ -118,7 +122,7 @@ public static partial class SecurityFindingsBaseline
 	}
 
 	private static IEnumerable<AcceptedFinding> Summarise(Finding[] actual, AcceptedFinding[] baseline) => actual
-		.GroupBy(x => (x.Rule, x.Name, x.Risk, x.Target))
+		.GroupBy(x => (x.Rule, x.Name, x.Risk, x.Target, x.Method))
 		.Select(group =>
 		{
 			AcceptedFinding[] accepted = [.. baseline.Where(b => group.Any(b.Accepts))];
@@ -130,12 +134,16 @@ public static partial class SecurityFindingsBaseline
 				group.Key.Risk,
 				group.Key.Target,
 				paths.Length > MostPathsListed || accepted.Any(x => x.Paths.Contains(EveryPath)) ? [EveryPath] : paths,
-				string.Join(" ", accepted.Select(x => x.Reason).Distinct()));
+				string.Join(" ", accepted.Select(x => x.Reason).Distinct()),
+				group.Key.Method);
 		});
 
 	private static string Describe(Finding[] findings) => string.Join(Environment.NewLine, findings
-		.GroupBy(x => (x.Rule, x.Name, x.Risk, x.Target))
-		.Select(x => $"    {x.Key.Risk}: {x.Key.Rule} {x.Key.Name}{Environment.NewLine}        {x.Key.Target} on {x.Count()} path(s): {string.Join(", ", x.Take(3).Select(f => f.Path))}"));
+		.GroupBy(x => (x.Rule, x.Name, x.Risk, x.Target, x.Method))
+		.Select(x => $"    {x.Key.Risk}: {x.Key.Rule} {x.Key.Name}{Environment.NewLine}        {x.Key.Target} on {x.Count()} {(x.Key.Method is null ? "" : $"{x.Key.Method} ")}path(s): {string.Join(", ", x.Take(3).Select(f => f.Path))}"));
+
+	// Null for a GET, so that baselines only say so for the others.
+	private static string? GetMethod(ZapAlertInstance instance) => instance.Method is null or "GET" ? null : instance.Method;
 
 	// What the rule found: the header, cookie or script it names, or the markup it quotes without the nonce, which is new in
 	// every response. A rule about a whole response has neither, and its path says which. For the Content Security Policy,
@@ -152,11 +160,11 @@ public static partial class SecurityFindingsBaseline
 	private static partial Regex NonceRegex();
 
 	// The path is without its query string, which on a script is usually a hash of its content.
-	private sealed record Finding(string Rule, string Name, string Risk, string Target, string Path);
+	private sealed record Finding(string Rule, string Name, string Risk, string Target, string Path, string? Method);
 
-	private sealed record AcceptedFinding(string Rule, string Name, string Risk, string Target, IReadOnlyCollection<string> Paths, string? Reason = null)
+	private sealed record AcceptedFinding(string Rule, string Name, string Risk, string Target, IReadOnlyCollection<string> Paths, string? Reason = null, string? Method = null)
 	{
 		public bool Accepts(Finding finding)
-			=> finding.Rule == Rule && finding.Target == Target && (Paths.Contains(EveryPath) || Paths.Contains(finding.Path));
+			=> finding.Rule == Rule && finding.Target == Target && finding.Method == Method && (Paths.Contains(EveryPath) || Paths.Contains(finding.Path));
 	}
 }

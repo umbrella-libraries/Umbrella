@@ -10,7 +10,14 @@ namespace Umbrella.Testing.Security;
 /// How many URLs the spider found by following links. Assert a minimum: scripts and stylesheets are only scanned when the
 /// spider reaches them, so a low number means they weren't.
 /// </param>
-public sealed record ZapScanResult(IReadOnlyCollection<ZapAlert> Alerts, int SpiderUrls);
+public sealed record ZapScanResult(IReadOnlyCollection<ZapAlert> Alerts, int SpiderUrls)
+{
+	/// <summary>
+	/// Gets how many attack requests an active scan sent, or 0 for a passive scan. Assert a minimum: a low number means the
+	/// parameters to attack weren't found.
+	/// </summary>
+	public int AttackRequests { get; init; }
+}
 
 /// <summary>
 /// A rule that found something, with every place it did.
@@ -32,8 +39,10 @@ public sealed record ZapAlert(
 /// <param name="Parameter">The header, cookie or other item the finding is about, if there is one.</param>
 /// <param name="Evidence">What ZAP quotes from the response, if anything.</param>
 /// <param name="OtherInfo">ZAP's explanation, if there is one.</param>
+/// <param name="Method">The request's method, such as <c>POST</c>.</param>
 public sealed record ZapAlertInstance(
 	[property: JsonPropertyName("uri")] Uri Address,
 	[property: JsonPropertyName("param")] string? Parameter,
 	[property: JsonPropertyName("evidence")] string? Evidence,
-	[property: JsonPropertyName("otherinfo")] string? OtherInfo);
+	[property: JsonPropertyName("otherinfo")] string? OtherInfo,
+	[property: JsonPropertyName("method")] string? Method = null);

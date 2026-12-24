@@ -160,6 +160,22 @@ public sealed class SecurityFindingsBaselineTests : IDisposable
 	}
 
 	[Fact]
+	public async Task FindingOnAFormIsToldApartFromTheSameOneOnItsPage()
+	{
+		await GivenBaselineAsync($"[{CookieFinding}]");
+		ZapAlert posted = Cookie("theme", "/albums") with { Instances = [new(new("http://site/albums"), "theme", "", "", "POST")] };
+
+		XunitException failure = await AssertFailsAsync(posted);
+
+		Assert.Contains("theme on 1 POST path(s): /albums", failure.Message, StringComparison.Ordinal);
+		Assert.Equal("POST", Assert.Single(await ReadReceivedAsync()).GetProperty("method").GetString());
+
+		await GivenBaselineAsync($"[{CookieFinding.Replace("\"target\"", "\"method\": \"POST\", \"target\"", StringComparison.Ordinal)}]");
+		await AssertAsync(posted);
+		_ = await AssertFailsAsync(Cookie("theme", "/albums"));
+	}
+
+	[Fact]
 	public async Task BaselineIsBesideTheCallingFileByDefault()
 	{
 		await GivenBaselineAsync("[]");

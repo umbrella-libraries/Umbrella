@@ -6,7 +6,7 @@
 
 	<PropertyGroup>
 		<PackageId>Umbrella.Testing.Security</PackageId>
-		<Description>Security testing helpers for xUnit v3: an OWASP ZAP passive scan of a site under test, in ZAP's pinned container image, and a reviewed baseline of accepted findings.</Description>
+		<Description>Security testing helpers for xUnit v3: OWASP ZAP passive and active scans of a site under test, in ZAP's pinned container image, and a reviewed baseline of accepted findings.</Description>
 	</PropertyGroup>
 
 	<ItemGroup>

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Generate Active Security Scan Tests"
+  short_description: "Umbrella workflow for OWASP ZAP active scan tests"
+  default_prompt: "Use $umbrella-dotnet-generate-active-security-scan-tests to apply the Generate Active Security Scan Tests workflow to this solution."

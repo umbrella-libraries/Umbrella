@@ -13,8 +13,9 @@ public sealed record ZapPassiveScanOptions
 	public const int TimestampDisclosureRule = 10096;
 
 	/// <summary>
-	/// Gets regular expressions for the paths ZAP must not follow links to, each matched against everything after the
-	/// site's host and port, including the query string. The default is none.
+	/// Gets regular expressions for the paths ZAP must not follow links to, each matched against the whole path. ZAP
+	/// ignores the query string, so a page can't be excluded with one query and scanned with another, and an excluded page
+	/// isn't checked even when it is one of the requests. The default is none.
 	/// </summary>
 	public IReadOnlyCollection<string> ExcludedPaths { get; init; } = [];
 

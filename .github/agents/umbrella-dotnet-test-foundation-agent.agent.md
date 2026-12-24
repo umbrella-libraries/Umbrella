@@ -26,6 +26,7 @@ Primary skill sequence:
     - `.github\skills\umbrella-dotnet-generate-browser-accessibility-visual-tests\SKILL.md`
     - `.github\skills\umbrella-dotnet-generate-e2e-journey-tests\SKILL.md`
     - `.github\skills\umbrella-dotnet-generate-passive-security-scan-tests\SKILL.md`, one scan for the whole site
+    - `.github\skills\umbrella-dotnet-generate-active-security-scan-tests\SKILL.md`, when the user wants the site attacked too and every service it calls is stubbed or inert
     - `.github\skills\umbrella-blazor-generate-bunit-component-tests\SKILL.md`
     - `.github\skills\umbrella-frontend-generate-vitest-component-tests\SKILL.md`
     - `.github\skills\umbrella-dotnet-generate-unit-tests\SKILL.md`, for one class with pure logic
@@ -57,7 +58,7 @@ Before isolating, stubbing or calling any external service, list every dependenc
 
 ## Step 11 -- Example tests
 
-Add exactly one example per applicable generator, chosen with the user: a representative page for accessibility and visual tests, one visitor journey across server-rendered pages and WebAssembly, one passive security scan of the site, one Blazor component, one TypeScript module, one class with pure logic, and one controller per controller pattern present. The examples prove each layer works end to end and give the team a pattern to copy; broad coverage is follow-up work.
+Add exactly one example per applicable generator, chosen with the user: a representative page for accessibility and visual tests, one visitor journey across server-rendered pages and WebAssembly, one passive security scan of the site and, if chosen, one active one, one Blazor component, one TypeScript module, one class with pure logic, and one controller per controller pattern present. The examples prove each layer works end to end and give the team a pattern to copy; broad coverage is follow-up work.
 
 ## Test README
 
@@ -68,7 +69,7 @@ Write or update the test README (for example `Test\README.md`) with:
 - how to run each suite locally, including Docker, the front-end build (rebuilt after switching branches) and running the browser tests in WebKit and Firefox;
 - each external dependency and how it is handled (real, emulator, inert, stub), and how to run the live tests;
 - the visual baseline approval workflow for each browser, and the accessibility gate mode (with the baseline approval workflow in baseline mode);
-- what the passive security scan covers and doesn't, and how a finding is accepted with a reason;
+- what each security scan covers and doesn't, and how a finding is accepted with a reason;
 - where the known-issues backlog lives and how tests cite its entries.
 
 ## Finishing
