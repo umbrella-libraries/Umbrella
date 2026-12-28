@@ -187,7 +187,7 @@ public class CodingStandardsToolTest
 
         while (directory is not null)
         {
-            if (File.Exists(Path.Combine(directory.FullName, "Umbrella Code Libraries.sln")))
+            if (File.Exists(Path.Combine(directory.FullName, "Umbrella Code Libraries.slnx")))
             {
                 return directory.FullName;
             }

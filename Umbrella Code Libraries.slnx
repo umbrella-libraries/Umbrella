@@ -1,0 +1,220 @@
+<Solution>
+  <Configurations>
+    <Platform Name="Any CPU" />
+    <Platform Name="x64" />
+    <Platform Name="x86" />
+  </Configurations>
+  <Folder Name="/Analyzers/" />
+  <Folder Name="/Analyzers/src/">
+    <Project Path="Analyzers/src/Umbrella.Analyzers.Abstractions/Umbrella.Analyzers.Abstractions.csproj" />
+    <Project Path="Analyzers/src/Umbrella.Analyzers/Umbrella.Analyzers.csproj" />
+    <Project Path="Analyzers/src/Umbrella.DataAccess.Analyzers/Umbrella.DataAccess.Analyzers.csproj" />
+    <Project Path="Analyzers/src/Umbrella.Utilities.Mapping.Mapperly.Analyzers/Umbrella.Utilities.Mapping.Mapperly.Analyzers.csproj" />
+    <Project Path="Analyzers/src/Umbrella.WebUtilities.DynamicImage.Analyzers/Umbrella.WebUtilities.DynamicImage.Analyzers.csproj" />
+  </Folder>
+  <Folder Name="/Analyzers/test/">
+    <Project Path="Analyzers/test/Umbrella.Analyzers.Test.Shared/Umbrella.Analyzers.Test.Shared.csproj" />
+    <Project Path="Analyzers/test/Umbrella.Analyzers.Test/Umbrella.Analyzers.Test.csproj" />
+    <Project Path="Analyzers/test/Umbrella.DataAccess.Analyzers.Test/Umbrella.DataAccess.Analyzers.Test.csproj" />
+    <Project Path="Analyzers/test/Umbrella.Utilities.Mapping.Mapperly.Analyzers.Test/Umbrella.Utilities.Mapping.Mapperly.Analyzers.Test.csproj" />
+    <Project Path="Analyzers/test/Umbrella.WebUtilities.DynamicImage.Analyzers.Test/Umbrella.WebUtilities.DynamicImage.Analyzers.Test.csproj" />
+  </Folder>
+  <Folder Name="/AspNetCore/" />
+  <Folder Name="/AspNetCore/benchmark/" />
+  <Folder Name="/AspNetCore/src/">
+    <Project Path="AspNetCore/src/Umbrella.ApplicationInsights.Browser/Umbrella.ApplicationInsights.Browser.csproj" />
+    <Project Path="AspNetCore/src/Umbrella.AspNetCore.Blazor.ApplicationInsights/Umbrella.AspNetCore.Blazor.ApplicationInsights.csproj" />
+    <Project Path="AspNetCore/src/Umbrella.AspNetCore.Blazor.Security/Umbrella.AspNetCore.Blazor.Security.csproj" />
+    <Project Path="AspNetCore/src/Umbrella.AspNetCore.Blazor/Umbrella.AspNetCore.Blazor.csproj" />
+    <Project Path="AspNetCore/src/Umbrella.AspNetCore.DataAnnotations/Umbrella.AspNetCore.DataAnnotations.csproj" />
+    <Project Path="AspNetCore/src/Umbrella.AspNetCore.Identity.EntityFrameworkCore/Umbrella.AspNetCore.Identity.EntityFrameworkCore.csproj" />
+    <Project Path="AspNetCore/src/Umbrella.AspNetCore.Shared/Umbrella.AspNetCore.Shared.csproj" />
+    <Project Path="AspNetCore/src/Umbrella.AspNetCore.WebUtilities.ApplicationInsights/Umbrella.AspNetCore.WebUtilities.ApplicationInsights.csproj" />
+    <Project Path="AspNetCore/src/Umbrella.AspNetCore.WebUtilities.DataProtection/Umbrella.AspNetCore.WebUtilities.DataProtection.csproj" />
+    <Project Path="AspNetCore/src/Umbrella.AspNetCore.WebUtilities.DynamicImage/Umbrella.AspNetCore.WebUtilities.DynamicImage.csproj" />
+    <Project Path="AspNetCore/src/Umbrella.AspNetCore.WebUtilities.FileSystem/Umbrella.AspNetCore.WebUtilities.FileSystem.csproj" />
+    <Project Path="AspNetCore/src/Umbrella.AspNetCore.WebUtilities/Umbrella.AspNetCore.WebUtilities.csproj" />
+  </Folder>
+  <Folder Name="/AspNetCore/test/">
+    <Project Path="AspNetCore/test/Umbrella.AspNetCore.Blazor.Test/Umbrella.AspNetCore.Blazor.Test.csproj" />
+    <Project Path="AspNetCore/test/Umbrella.AspNetCore.WebUtilities.ApplicationInsights.Test/Umbrella.AspNetCore.WebUtilities.ApplicationInsights.Test.csproj" />
+    <Project Path="AspNetCore/test/Umbrella.AspNetCore.WebUtilities.DynamicImage.Test/Umbrella.AspNetCore.WebUtilities.DynamicImage.Test.csproj" />
+    <Project Path="AspNetCore/test/Umbrella.AspNetCore.WebUtilities.Test/Umbrella.AspNetCore.WebUtilities.Test.csproj" />
+  </Folder>
+  <Folder Name="/Core/" />
+  <Folder Name="/Core/benchmark/">
+    <Project Path="Core/benchmark/Umbrella.Utilities.Benchmark/Umbrella.Utilities.Benchmark.csproj" />
+    <Project Path="Core/benchmark/Umbrella.Utilities.Mapping.Mapperly.Benchmark/Umbrella.Utilities.Mapping.Mapperly.Benchmark.csproj" />
+  </Folder>
+  <Folder Name="/Core/src/">
+    <Project Path="Core/src/Umbrella.AppFramework.Shared/Umbrella.AppFramework.Shared.csproj" />
+    <Project Path="Core/src/Umbrella.AppFramework/Umbrella.AppFramework.csproj" />
+    <Project Path="Core/src/Umbrella.DataAnnotations/Umbrella.DataAnnotations.csproj" />
+    <Project Path="Core/src/Umbrella.Utilities.Csv/Umbrella.Utilities.Csv.csproj" />
+    <Project Path="Core/src/Umbrella.Utilities.Mapping.AutoMapper/Umbrella.Utilities.Mapping.AutoMapper.csproj" />
+    <Project Path="Core/src/Umbrella.Utilities.Mapping.Mapperly/Umbrella.Utilities.Mapping.Mapperly.csproj" />
+    <Project Path="Core/src/Umbrella.Utilities.Threading.Redis/Umbrella.Utilities.Threading.Redis.csproj" />
+    <Project Path="Core/src/Umbrella.Utilities/Umbrella.Utilities.csproj" />
+    <Project Path="Core/src/Umbrella.WebUtilities.DynamicImage/Umbrella.WebUtilities.DynamicImage.csproj" />
+    <Project Path="Core/src/Umbrella.WebUtilities.FileSystem/Umbrella.WebUtilities.FileSystem.csproj" />
+    <Project Path="Core/src/Umbrella.WebUtilities/Umbrella.WebUtilities.csproj" />
+  </Folder>
+  <Folder Name="/Core/test/">
+    <Project Path="Core/test/Umbrella.DataAnnotations.Test/Umbrella.DataAnnotations.Test.csproj" />
+    <Project Path="Core/test/Umbrella.Utilities.Csv.Test/Umbrella.Utilities.Csv.Test.csproj" />
+    <Project Path="Core/test/Umbrella.Utilities.Mapping.Mapperly.Test/Umbrella.Utilities.Mapping.Mapperly.Test.csproj" />
+    <Project Path="Core/test/Umbrella.Utilities.Test/Umbrella.Utilities.Test.csproj" />
+    <Project Path="Core/test/Umbrella.Utilities.Threading.Redis.Test/Umbrella.Utilities.Threading.Redis.Test.csproj" />
+  </Folder>
+  <Folder Name="/DataAccess/" />
+  <Folder Name="/DataAccess/benchmark/" />
+  <Folder Name="/DataAccess/src/">
+    <Project Path="DataAccess/src/Umbrella.DataAccess.Abstractions/Umbrella.DataAccess.Abstractions.csproj" />
+    <Project Path="DataAccess/src/Umbrella.DataAccess.EF6/Umbrella.DataAccess.EF6.csproj" />
+    <Project Path="DataAccess/src/Umbrella.DataAccess.EntityFrameworkCore.SqlServer/Umbrella.DataAccess.EntityFrameworkCore.SqlServer.csproj" />
+    <Project Path="DataAccess/src/Umbrella.DataAccess.EntityFrameworkCore/Umbrella.DataAccess.EntityFrameworkCore.csproj" />
+  </Folder>
+  <Folder Name="/DataAccess/test/">
+    <Project Path="DataAccess/test/Umbrella.DataAccess.Abstractions.Test/Umbrella.DataAccess.Abstractions.Test.csproj" />
+  </Folder>
+  <Folder Name="/DynamicImage/" />
+  <Folder Name="/DynamicImage/benchmark/">
+    <Project Path="DynamicImage/benchmark/Umbrella.DynamicImage.Benchmark/Umbrella.DynamicImage.Benchmark.csproj" />
+  </Folder>
+  <Folder Name="/DynamicImage/src/">
+    <Project Path="DynamicImage/src/Umbrella.DynamicImage.Abstractions/Umbrella.DynamicImage.Abstractions.csproj" />
+    <Project Path="DynamicImage/src/Umbrella.DynamicImage.Caching.AzureStorage/Umbrella.DynamicImage.Caching.AzureStorage.csproj" />
+    <Project Path="DynamicImage/src/Umbrella.DynamicImage.Caching.Disk/Umbrella.DynamicImage.Caching.Disk.csproj" />
+    <Project Path="DynamicImage/src/Umbrella.DynamicImage.FreeImage/Umbrella.DynamicImage.FreeImage.csproj" />
+    <Project Path="DynamicImage/src/Umbrella.DynamicImage.NetVips/Umbrella.DynamicImage.NetVips.csproj" />
+    <Project Path="DynamicImage/src/Umbrella.DynamicImage.SkiaSharp/Umbrella.DynamicImage.SkiaSharp.csproj" />
+  </Folder>
+  <Folder Name="/DynamicImage/test/">
+    <Project Path="DynamicImage/test/Umbrella.DynamicImage.Impl.Test/Umbrella.DynamicImage.Impl.Test.csproj" />
+    <Project Path="DynamicImage/test/Umbrella.DynamicImage.Test/Umbrella.DynamicImage.Test.csproj" />
+  </Folder>
+  <Folder Name="/FileSystem/" />
+  <Folder Name="/FileSystem/benchmark/" />
+  <Folder Name="/FileSystem/src/">
+    <Project Path="FileSystem/src/Umbrella.FileSystem.Abstractions/Umbrella.FileSystem.Abstractions.csproj" />
+    <Project Path="FileSystem/src/Umbrella.FileSystem.AzureStorage/Umbrella.FileSystem.AzureStorage.csproj" />
+    <Project Path="FileSystem/src/Umbrella.FileSystem.Dataverse/Umbrella.FileSystem.Dataverse.csproj" />
+    <Project Path="FileSystem/src/Umbrella.FileSystem.Disk/Umbrella.FileSystem.Disk.csproj" />
+    <Project Path="FileSystem/src/Umbrella.FileSystem.SharePoint/Umbrella.FileSystem.SharePoint.csproj" />
+  </Folder>
+  <Folder Name="/FileSystem/test/">
+    <Project Path="FileSystem/test/Umbrella.FileSystem.Dataverse.Test/Umbrella.FileSystem.Dataverse.Test.csproj" />
+    <Project Path="FileSystem/test/Umbrella.FileSystem.SharePoint.Test/Umbrella.FileSystem.SharePoint.Test.csproj" />
+    <Project Path="FileSystem/test/Umbrella.FileSystem.Test/Umbrella.FileSystem.Test.csproj" />
+  </Folder>
+  <Folder Name="/Generators/" />
+  <Folder Name="/Generators/benchmark/" />
+  <Folder Name="/Generators/src/">
+    <Project Path="Generators/src/Umbrella.Generators.DynamicImage/Umbrella.Generators.DynamicImage.csproj" />
+    <Project Path="Generators/src/Umbrella.Generators.Mapperly/Umbrella.Generators.Mapperly.csproj" />
+    <Project Path="Generators/src/Umbrella.Generators.StringTrimmer/Umbrella.Generators.StringTrimmer.csproj" />
+  </Folder>
+  <Folder Name="/Generators/test/">
+    <Project Path="Generators/test/Umbrella.Generators.DynamicImage.Test/Umbrella.Generators.DynamicImage.Test.csproj" />
+    <Project Path="Generators/test/Umbrella.Generators.Mapperly.Test/Umbrella.Generators.Mapperly.Test.csproj" />
+    <Project Path="Generators/test/Umbrella.Generators.StringTrimmer.Test/Umbrella.Generators.StringTrimmer.Test.csproj" />
+  </Folder>
+  <Folder Name="/HealthChecks/" />
+  <Folder Name="/HealthChecks/src/">
+    <Project Path="HealthChecks/src/Umbrella.HealthChecks.KeyVault/Umbrella.HealthChecks.KeyVault.csproj" />
+  </Folder>
+  <Folder Name="/HealthChecks/test/">
+    <Project Path="HealthChecks/test/Umbrella.HealthChecks.KeyVault.Test/Umbrella.HealthChecks.KeyVault.Test.csproj" />
+  </Folder>
+  <Folder Name="/Internal/">
+    <Project Path="Internal/src/Umbrella.Internal.Mocks/Umbrella.Internal.Mocks.csproj" />
+  </Folder>
+  <Folder Name="/Internal/src/" />
+  <Folder Name="/Legacy/" />
+  <Folder Name="/Legacy/benchmark/">
+    <Project Path="Legacy/benchmark/Umbrella.Legacy.WebUtilities.Benchmark/Umbrella.Legacy.WebUtilities.Benchmark.csproj" />
+  </Folder>
+  <Folder Name="/Legacy/src/">
+    <Project Path="Legacy/src/Umbrella.Legacy.Utilities/Umbrella.Legacy.Utilities.csproj" />
+    <Project Path="Legacy/src/Umbrella.Legacy.WebUtilities.Bundling/Umbrella.Legacy.WebUtilities.Bundling.csproj" />
+    <Project Path="Legacy/src/Umbrella.Legacy.WebUtilities.DataAnnotations/Umbrella.Legacy.WebUtilities.DataAnnotations.csproj" />
+    <Project Path="Legacy/src/Umbrella.Legacy.WebUtilities.DynamicImage/Umbrella.Legacy.WebUtilities.DynamicImage.csproj" />
+    <Project Path="Legacy/src/Umbrella.Legacy.WebUtilities.FileSystem/Umbrella.Legacy.WebUtilities.FileSystem.csproj" />
+    <Project Path="Legacy/src/Umbrella.Legacy.WebUtilities/Umbrella.Legacy.WebUtilities.csproj" />
+  </Folder>
+  <Folder Name="/Legacy/test/" />
+  <Folder Name="/Logging/" />
+  <Folder Name="/Logging/benchmark/" />
+  <Folder Name="/Logging/src/">
+    <Project Path="Logging/src/Umbrella.Extensions.Logging.AppCenter/Umbrella.Extensions.Logging.AppCenter.csproj" />
+    <Project Path="Logging/src/Umbrella.Extensions.Logging.ApplicationInsights/Umbrella.Extensions.Logging.ApplicationInsights.csproj" />
+    <Project Path="Logging/src/Umbrella.Extensions.Logging.Log4Net/Umbrella.Extensions.Logging.Log4Net.csproj" />
+  </Folder>
+  <Folder Name="/Logging/test/" />
+  <Folder Name="/Maui/" />
+  <Folder Name="/Maui/src/">
+    <Project Path="Maui/src/Umbrella.Maui/Umbrella.Maui.csproj" />
+  </Folder>
+  <Folder Name="/Messaging/" />
+  <Folder Name="/Messaging/benchmark/" />
+  <Folder Name="/Messaging/src/">
+    <Project Path="Messaging/src/Umbrella.AzureServiceBus/Umbrella.AzureServiceBus.csproj" />
+  </Folder>
+  <Folder Name="/Messaging/test/">
+    <Project Path="Messaging/test/Umbrella.AzureServiceBus.Test/Umbrella.AzureServiceBus.Test.csproj" />
+  </Folder>
+  <Folder Name="/Solution Items/">
+    <File Path=".editorconfig" />
+    <File Path=".filenesting.json" />
+    <File Path=".gitignore" />
+    <File Path=".mcp.json" />
+    <File Path=".vsconfig" />
+    <File Path="AGENTS.md" />
+    <File Path="CLAUDE.md" />
+    <File Path="commands.json" />
+    <File Path="Directory.Build.props" />
+    <File Path="Directory.Build.targets" />
+    <File Path="Directory.Packages.props" />
+    <File Path="global.json" />
+    <File Path="icon.png" />
+    <File Path="LICENSE" />
+    <File Path="nuget-upgrade-exclusions.json" />
+    <File Path="NuGet.Config" />
+    <File Path="PackLocal.cmd" />
+  </Folder>
+  <Folder Name="/Testing/" />
+  <Folder Name="/Testing/src/">
+    <Project Path="Testing/src/Umbrella.Testing.Architecture/Umbrella.Testing.Architecture.csproj" />
+    <Project Path="Testing/src/Umbrella.Testing.AspNetCore/Umbrella.Testing.AspNetCore.csproj" />
+    <Project Path="Testing/src/Umbrella.Testing.Security/Umbrella.Testing.Security.csproj" />
+    <Project Path="Testing/src/Umbrella.Testing.Xunit/Umbrella.Testing.Xunit.csproj" />
+  </Folder>
+  <Folder Name="/Testing/test/">
+    <Project Path="Testing/test/Umbrella.Testing.Architecture.Test/Umbrella.Testing.Architecture.Test.csproj" />
+    <Project Path="Testing/test/Umbrella.Testing.AspNetCore.Test/Umbrella.Testing.AspNetCore.Test.csproj" />
+    <Project Path="Testing/test/Umbrella.Testing.AspNetCore.TestApp/Umbrella.Testing.AspNetCore.TestApp.csproj" />
+    <Project Path="Testing/test/Umbrella.Testing.Security.Test/Umbrella.Testing.Security.Test.csproj" />
+    <Project Path="Testing/test/Umbrella.Testing.Xunit.Test/Umbrella.Testing.Xunit.Test.csproj" />
+  </Folder>
+  <Folder Name="/Tools/" />
+  <Folder Name="/Tools/src/">
+    <Project Path="Tools/src/Umbrella.AI.Tools.Bundling/Umbrella.AI.Tools.Bundling.csproj" />
+    <Project Path="Tools/src/Umbrella.AI.Tools/Umbrella.AI.Tools.csproj" />
+    <Project Path="Tools/src/Umbrella.CodingStandards.Tools/Umbrella.CodingStandards.Tools.csproj" />
+  </Folder>
+  <Folder Name="/Tools/test/">
+    <Project Path="Tools/test/Umbrella.AI.Tools.Bundling.Test/Umbrella.AI.Tools.Bundling.Test.csproj" />
+    <Project Path="Tools/test/Umbrella.AI.Tools.Test/Umbrella.AI.Tools.Test.csproj" />
+    <Project Path="Tools/test/Umbrella.CodingStandards.Tools.Test/Umbrella.CodingStandards.Tools.Test.csproj" />
+  </Folder>
+  <Folder Name="/TypeScript/" />
+  <Folder Name="/TypeScript/benchmark/" />
+  <Folder Name="/TypeScript/src/">
+    <Project Path="TypeScript/src/Umbrella.TypeScript.Annotations/Umbrella.TypeScript.Annotations.csproj" />
+    <Project Path="TypeScript/src/Umbrella.TypeScript.Tools/Umbrella.TypeScript.Tools.csproj" />
+    <Project Path="TypeScript/src/Umbrella.TypeScript/Umbrella.TypeScript.csproj" />
+  </Folder>
+  <Folder Name="/TypeScript/test/">
+    <Project Path="TypeScript/test/Umbrella.TypeScript.Test/Umbrella.TypeScript.Test.csproj" />
+  </Folder>
+</Solution>

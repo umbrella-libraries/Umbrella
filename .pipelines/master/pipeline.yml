@@ -111,7 +111,7 @@ stages:
       displayName: Restore
       inputs:
         command: restore
-        projects: Umbrella Code Libraries.sln
+        projects: Umbrella Code Libraries.slnx
         feedsToUse: config
         nugetConfigPath: NuGet.Config
 
@@ -119,7 +119,7 @@ stages:
       displayName: Build
       inputs:
         command: build
-        projects: Umbrella Code Libraries.sln
+        projects: Umbrella Code Libraries.slnx
         arguments: --configuration $(buildConfiguration) --no-restore
 
     - task: PowerShell@2
